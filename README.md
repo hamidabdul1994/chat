@@ -12,7 +12,10 @@ Real-time group chat with file sharing, built in Go. Supports peer-to-peer serve
 | Upload file from browser | ✅ | ✅ |
 | Share file by server path | ✅ | ❌ hidden |
 | Download shared files | ✅ | ✅ |
-| Session / username persistence | ✅ | ✅ |
+| Accounts with admin-approved signup | ✅ | ✅ |
+| Groups (saved in DB) | ✅ | ✅ |
+| Direct messages (saved compressed) | ✅ | ✅ |
+| Entry / audit log (admin) | ✅ | ✅ |
 | Chat history on reconnect | ✅ | ✅ |
 | Drag-and-drop file sharing | ✅ | ✅ |
 | **Federated with other servers** | ✅ | ✅ |
@@ -25,7 +28,7 @@ Real-time group chat with file sharing, built in Go. Supports peer-to-peer serve
 |---|---|
 | Docker Compose (recommended) | Docker Desktop ≥ 4.x |
 | Single Docker container | Docker Desktop ≥ 4.x |
-| Native | Go ≥ 1.21 |
+| Native | Go ≥ 1.27.3 |
 | `make` (optional) | Pre-installed on Linux/Mac. Windows: `winget install GnuWin32.Make` or `choco install make` |
 
 ---
@@ -72,6 +75,79 @@ make run
 # or
 .\run.ps1            # Windows PowerShell
 ```
+
+---
+
+## Accounts, Groups, DMs & the Database
+
+All state is in one **SQLite** file (`data/gochat.db`, pure-Go driver, no CGO). Its schema is managed by **goose** migrations in `migrations/`. The migrations are embedded in the binary and applied automatically at startup.
+
+### Signup → admin approval
+
+1. A user opens the page and picks **Sign up**. The account is created as **pending**.
+2. A pending (or rejected, or disabled) user cannot log in, and the login form says why.
+3. An admin clicks **🛡 Admin**. A red badge shows the pending count, and it updates live. The admin can then **Approve**, **Reject**, or later **Disable** a user. Disabling closes that user's open sockets and revokes their sessions at once.
+
+The **first admin** is created on an empty database:
+
+```bash
+GOCHAT_ADMIN_USER=admin GOCHAT_ADMIN_PASSWORD='something-long' ./chat
+# without a password, a random one is printed once on startup:
+#   Admin account created:  admin / 54a68fa589fe5a10
+```
+
+Change it from **⚙ → Change password**. Passwords are stored as bcrypt hashes. Sessions use an HttpOnly cookie that lasts 30 days, and only its SHA-256 is stored.
+
+### Entry log
+
+Every entry is written to `user_events`: `signup`, `approved`, `rejected`, `disabled`, `login`, `login_failed`, `login_blocked`, `logout`, `connect`, `disconnect`, `group_create`, `group_join`, `group_leave`, `group_delete` and `password_changed`. Each row records the user, the time, the IP and a detail. Admins can filter it under **Admin → Entry log** or call `GET /api/admin/events?user=&event=&limit=`.
+
+### Groups
+
+Any approved user can create a group, and any user can browse and join groups (sidebar **Groups ＋**). Group messages are stored in `group_messages`. Only members receive them live or can read their history.
+
+### Direct messages: compressed rows in the DB, not files
+
+DMs live in `direct_messages`. Each body is compressed with DEFLATE and stored with a codec byte (see `compress.go`). A body is stored raw when compression would not make it smaller, which is the usual case for short messages like "ok 👍".
+
+A DB was chosen over compressed files because:
+
+| | Compressed rows in SQLite | Compressed file per conversation |
+|---|---|---|
+| Crash safety | atomic, WAL journal | partial writes corrupt the stream |
+| "Last 50 messages" / paging | indexed query | decompress the whole file |
+| Concurrent writers | handled by SQLite | you write the locking |
+| Delete a user / conversation | one `DELETE` | rewrite files |
+| Backup | copy one file | copy many files |
+
+Long messages compress about 3 to 8 times (the test message went from 592 B to 69 B). Short ones are stored as-is. The codec byte lets us switch to zstd with a dictionary later without migrating old rows. **Admin → Pending/All users** shows the DM count and the bytes stored.
+
+DMs and groups are **not federated**: the bridge carries only the public Lobby.
+
+### Migrations (goose)
+
+```bash
+make migrate-status                       # goose status against data/gochat.db
+# add a change: create the next numbered file
+cat > migrations/00002_user_email.sql <<'SQL'
+-- +goose Up
+ALTER TABLE users ADD COLUMN email TEXT;
+-- +goose Down
+ALTER TABLE users DROP COLUMN email;
+SQL
+```
+
+The server applies new migrations on its next start.
+
+### Configuration & logging
+
+Settings are read with [go-config-reader](https://github.com/hamidabdul1994/go-config-reader). Precedence is **flag > env var > config file > default**. See `config.example.yaml`, and run `./chat -help` to list every setting.
+
+```bash
+./chat -config config.yaml -addr :9090 -log-format json
+```
+
+Logging uses [go-logger](https://github.com/hamidabdul1994/go-logger), which writes structured `slog` output. The peer secret, the admin password, session cookies and `password` fields are masked as `****` before anything is written.
 
 ---
 
@@ -164,10 +240,10 @@ $env:PEER_SECRET="mysecret"; docker compose up -d
 
 ```bash
 # Linux / Mac
-GOCHAT_PEER_SECRET=mysecret go run main.go
+GOCHAT_PEER_SECRET=mysecret go run .
 
 # Windows PowerShell
-$env:GOCHAT_PEER_SECRET="mysecret"; go run main.go
+$env:GOCHAT_PEER_SECRET="mysecret"; go run .
 ```
 
 > Servers started **without** `GOCHAT_PEER_SECRET` silently reject any bridge connection attempt.
@@ -335,6 +411,7 @@ The bridge automatically retries any disconnected server every **5 seconds**. Yo
 - A server with no `GOCHAT_PEER_SECRET` set ignores the query param entirely — federation is opt-in.
 - A peer client (bridge) can set arbitrary usernames for forwarded messages. Regular browser clients are always assigned their own WebSocket handshake username and cannot impersonate others.
 - The bridge has no web UI and exposes no HTTP port. It only initiates outbound WebSocket connections.
+- The bridge sends the secret in an `X-Peer-Secret` header, on the WebSocket and on `/upload` and `/download`. `/upload` and `/download` now require either a logged-in user or that header.
 
 ---
 
@@ -368,7 +445,7 @@ make help
 | `make docker-restart` | Rebuild and restart |
 | `make docker-logs` | Stream live logs |
 | `make docker-clean` | Remove container + image |
-| `make run` | Native `go run main.go` |
+| `make run` | Native `go run .` |
 | `make build` | Compile `./chat` binary |
 | `make clean` | Remove binaries + stop container |
 
@@ -453,7 +530,15 @@ C:\Users\you\Documents\report.pdf
 
 ```
 .
-├── main.go                # Chat server
+├── main.go                # Chat server: hub, WebSocket, upload/download
+├── auth.go                # Signup/login/admin/groups/DM REST API
+├── db.go                  # SQLite store
+├── compress.go            # DM body compression
+├── migrate.go             # goose runner (embeds migrations/)
+├── migrations/            # goose SQL migrations
+├── config.go              # go-config-reader settings
+├── config.example.yaml
+├── chunked.go             # Resumable chunked uploads
 ├── bridge/
 │   ├── main.go            # Peer bridge binary
 │   └── Dockerfile         # Bridge container image
@@ -473,6 +558,13 @@ C:\Users\you\Documents\report.pdf
 
 | Variable | Default | Where | Description |
 |---|---|---|---|
+| `GOCHAT_ADDR` | `:8080` | server | Listen address (`-addr`, `server.addr`) |
+| `GOCHAT_DB` | `data/gochat.db` | server | SQLite file (`-db`, `database.path`) |
+| `GOCHAT_ADMIN_USER` | `admin` | server | First admin's username (empty DB only) |
+| `GOCHAT_ADMIN_PASSWORD` | _(random)_ | server | First admin's password (empty DB only) |
+| `GOCHAT_TRUST_PROXY` | `false` | server | Use `X-Forwarded-For` for logged IPs |
+| `GOCHAT_LOG_LEVEL` / `GOCHAT_LOG_FORMAT` | `info` / `text` | server + bridge | Logging |
+| `CONFIG_FILE` | _(unset)_ | server + bridge | YAML/JSON config file (or `-config`) |
 | `GOCHAT_PEER_SECRET` | _(unset)_ | server + bridge | Shared secret for federation; leave unset to disable |
 | `GOCHAT_PEERS` | _(unset)_ | bridge | Comma-separated WS URLs |
 | `GOCHAT_MAX_UPLOAD_MB` | `2048` | server | Max upload size in MB |
@@ -488,7 +580,8 @@ C:\Users\you\Documents\report.pdf
 |---|---|
 | Max upload size | 2 GB (set `GOCHAT_MAX_UPLOAD_MB` to change) |
 | Upload chunk size | 8 MB |
-| Chat history (in memory) | Last 100 messages |
+| Lobby history (in memory) | Last 100 messages |
+| Group / DM history | Unlimited (DB), loaded 50 at a time |
 | WebSocket read limit | 512 KB per message |
 | Ping / keepalive | Every 54 s |
 | Message dedup window (bridge) | 5 minutes |

@@ -9,6 +9,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -22,6 +23,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/hamidabdul1994/go-config-reader/lib/config"
+	logger "github.com/hamidabdul1994/go-logger"
 )
 
 // Message mirrors the server wire format. MsgID is used for dedup.
@@ -98,7 +101,9 @@ func (b *Bridge) forwardToOthers(source *ServerConn, msg Message) {
 func (b *Bridge) replicateFile(source, dest *ServerConn, msg Message) {
 	// 1 — download from source
 	fileURL := source.httpBase + "/download?token=" + url.QueryEscape(msg.FileToken)
-	resp, err := http.Get(fileURL)
+	req, _ := http.NewRequest(http.MethodGet, fileURL, nil)
+	req.Header.Set("X-Peer-Secret", source.secret)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		if resp != nil {
 			resp.Body.Close()
@@ -123,7 +128,10 @@ func (b *Bridge) replicateFile(source, dest *ServerConn, msg Message) {
 		pw.CloseWithError(err)
 	}()
 
-	uploadResp, err := http.Post(dest.httpBase+"/upload", mw.FormDataContentType(), pr)
+	upReq, _ := http.NewRequest(http.MethodPost, dest.httpBase+"/upload", pr)
+	upReq.Header.Set("Content-Type", mw.FormDataContentType())
+	upReq.Header.Set("X-Peer-Secret", dest.secret)
+	uploadResp, err := http.DefaultClient.Do(upReq)
 	pr.Close()
 	if err != nil || uploadResp.StatusCode != http.StatusOK {
 		if uploadResp != nil {
@@ -173,10 +181,10 @@ func (sc *ServerConn) dial() error {
 	}
 	q := u.Query()
 	q.Set("username", "[bridge@"+sc.id+"]")
-	q.Set("peer_secret", sc.secret)
 	u.RawQuery = q.Encode()
 
-	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	// The secret goes in a header, not the URL, so it stays out of access logs.
+	conn, _, err := websocket.DefaultDialer.Dial(u.String(), http.Header{"X-Peer-Secret": {sc.secret}})
 	if err != nil {
 		return err
 	}
@@ -270,25 +278,32 @@ func wsToHTTP(wsURL string) string {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
-func main() {
-	peersFlag := flag.String("peers", os.Getenv("GOCHAT_PEERS"),
-		"Comma-separated WS URLs  e.g. ws://chat1:8080/ws,ws://chat2:8080/ws")
-	secretFlag := flag.String("secret", os.Getenv("GOCHAT_PEER_SECRET"),
-		"Shared secret — must match GOCHAT_PEER_SECRET on every server")
-	flag.Parse()
+// BridgeConfig is read with go-config-reader: flag > env > config file.
+type BridgeConfig struct {
+	Peers    []string `config:"peers" env:"GOCHAT_PEERS" flag:"peers" required:"true" usage:"comma-separated WS URLs, e.g. ws://chat1:8080/ws,ws://chat2:8080/ws"`
+	Secret   string   `config:"secret" env:"GOCHAT_PEER_SECRET" flag:"secret" required:"true" usage:"shared secret, must match GOCHAT_PEER_SECRET on every server"`
+	LogLevel string   `config:"log_level" env:"GOCHAT_LOG_LEVEL" flag:"log-level" default:"info" usage:"debug | info | warn | error"`
+}
 
-	if *peersFlag == "" {
-		log.Fatal("No peers specified. Use -peers flag or set GOCHAT_PEERS env var.")
+func main() {
+	var cfg BridgeConfig
+	if _, err := config.Load(&cfg, config.Options{}); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
-	if *secretFlag == "" {
-		log.Fatal("No peer secret. Use -secret flag or set GOCHAT_PEER_SECRET env var.")
-	}
+	// Masking logger; existing log.Printf calls are routed through it.
+	lg := logger.New(logger.Options{Level: cfg.LogLevel, Secrets: []string{cfg.Secret}})
+	logger.SetDefault(lg)
+	lg.RedirectStdLog()
 
 	bridge := &Bridge{
 		seen: seenSet{entries: make(map[string]time.Time)},
 	}
 
-	for _, raw := range strings.Split(*peersFlag, ",") {
+	for _, raw := range cfg.Peers {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
@@ -301,7 +316,7 @@ func main() {
 			id:       u.Host,
 			wsURL:    raw,
 			httpBase: wsToHTTP(raw),
-			secret:   *secretFlag,
+			secret:   cfg.Secret,
 			bridge:   bridge,
 		}
 		bridge.servers = append(bridge.servers, sc)

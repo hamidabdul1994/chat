@@ -32,40 +32,151 @@
       overflow: hidden;
     }
 
-    /* ── Login overlay ─────────────────────────────────────────────── */
-    #login-overlay {
+
+    /* ── Auth overlay ──────────────────────────────────────────────── */
+    #auth-overlay {
       position: fixed; inset: 0;
       background: rgba(0,0,0,.75);
-      display: flex; align-items: center; justify-content: center;
-      z-index: 200;
-      backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center;
+      z-index: 200; backdrop-filter: blur(8px);
     }
-    #login-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 44px 40px;
-      width: 360px;
+    #auth-overlay.visible { display: flex; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 40px 36px; width: 380px; max-width: 92vw;
       text-align: center;
     }
-    #login-box .logo { font-size: 2.4rem; margin-bottom: 8px; }
-    #login-box h1   { font-size: 1.6rem; margin-bottom: 6px; }
-    #login-box p    { color: var(--muted); font-size: .88rem; margin-bottom: 28px; }
-    #login-box input {
-      width: 100%; padding: 13px 16px;
+    .card .logo { font-size: 2.4rem; margin-bottom: 8px; }
+    .card h1 { font-size: 1.6rem; margin-bottom: 6px; }
+    .card p.sub { color: var(--muted); font-size: .88rem; margin-bottom: 22px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 18px; background: var(--surface2); padding: 4px; border-radius: 9px; }
+    .tabs button {
+      flex: 1; padding: 8px; border: none; border-radius: 7px; background: none;
+      color: var(--muted); font-weight: 600; cursor: pointer; font-size: .88rem;
+    }
+    .tabs button.on { background: var(--accent); color: #fff; }
+    .field {
+      width: 100%; padding: 12px 14px; margin-bottom: 12px;
       background: var(--surface2); border: 1px solid var(--border);
-      border-radius: 8px; color: var(--text); font-size: 1rem;
-      outline: none; margin-bottom: 14px;
-      transition: border-color .2s;
+      border-radius: 8px; color: var(--text); font-size: .95rem; outline: none;
+      transition: border-color .2s; font-family: inherit;
     }
-    #login-box input:focus { border-color: var(--accent); }
-    #login-box button {
-      width: 100%; padding: 13px;
-      background: var(--accent); border: none; border-radius: 8px;
-      color: #fff; font-size: 1rem; font-weight: 600;
-      cursor: pointer; transition: opacity .2s;
+    .field:focus { border-color: var(--accent); }
+    .btn {
+      padding: 11px 16px; background: var(--accent); border: none; border-radius: 8px;
+      color: #fff; font-size: .92rem; font-weight: 600; cursor: pointer; transition: opacity .2s;
     }
-    #login-box button:hover { opacity: .85; }
+    .btn:hover { opacity: .85; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn.block { width: 100%; }
+    .btn.ghost { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+    .btn.small { padding: 5px 11px; font-size: .78rem; }
+    .btn.green { background: #059669; }
+    .btn.red   { background: #b91c1c; }
+    .form-msg { font-size: .84rem; margin-top: 12px; min-height: 1.2em; }
+    .form-msg.err { color: var(--red); }
+    .form-msg.ok  { color: var(--green); }
+
+    /* ── Layout ────────────────────────────────────────────────────── */
+    #app { flex: 1; display: flex; min-height: 0; }
+    #sidebar {
+      width: 250px; flex-shrink: 0; background: var(--surface);
+      border-right: 1px solid var(--border); overflow-y: auto; padding: 12px 8px;
+    }
+    #main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+    .side-h {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: .7rem; text-transform: uppercase; letter-spacing: .08em;
+      color: var(--muted); padding: 14px 10px 6px;
+    }
+    .side-h button {
+      background: none; border: none; color: var(--muted); cursor: pointer;
+      font-size: 1rem; line-height: 1; padding: 0 4px;
+    }
+    .side-h button:hover { color: var(--accent); }
+    .conv {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 8px 10px; border-radius: 8px; border: none; background: none;
+      color: var(--text); font-size: .9rem; cursor: pointer; text-align: left;
+    }
+    .conv:hover { background: var(--surface2); }
+    .conv.active { background: var(--accent-soft); color: var(--accent); }
+    .conv .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .conv .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+    .conv .dot.on { background: var(--green); }
+    .unread {
+      background: var(--accent); color: #fff; border-radius: 10px;
+      font-size: .68rem; font-weight: 700; padding: 1px 7px;
+    }
+    .side-empty { color: var(--muted); font-size: .78rem; padding: 4px 10px; }
+
+    #conv-header {
+      display: flex; align-items: center; gap: 10px; padding: 10px 20px;
+      border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0;
+    }
+    #conv-title { font-weight: 700; flex: 1; }
+    #conv-sub { color: var(--muted); font-size: .78rem; }
+    #load-older { align-self: center; }
+
+    #admin-btn, #menu-btn { position: relative; }
+    #admin-count {
+      position: absolute; top: -5px; right: -5px; background: var(--red); color: #fff;
+      border-radius: 10px; font-size: .62rem; font-weight: 700; padding: 1px 5px; display: none;
+    }
+
+    /* ── Modal ─────────────────────────────────────────────────────── */
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 150;
+      display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+    }
+    .modal.visible { display: flex; }
+    .modal .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      width: 860px; max-width: 95vw; max-height: 86vh; display: flex; flex-direction: column;
+    }
+    .modal .panel.narrow { width: 420px; }
+    .panel-h {
+      display: flex; align-items: center; gap: 12px; padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-h h3 { flex: 1; font-size: 1.05rem; }
+    .panel-b { padding: 16px 20px; overflow-y: auto; }
+    .panel-h .tabs { margin: 0; flex: 2; }
+    table.grid { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    table.grid th { text-align: left; color: var(--muted); font-weight: 600; font-size: .72rem;
+      text-transform: uppercase; letter-spacing: .05em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    table.grid td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    table.grid td.actions { white-space: nowrap; text-align: right; }
+    table.grid td.actions .btn { margin-left: 4px; }
+    .pill { border-radius: 10px; padding: 2px 9px; font-size: .72rem; font-weight: 600; }
+    .pill.pending  { background: rgba(251,191,36,.15); color: var(--yellow); }
+    .pill.approved { background: rgba(52,211,153,.15); color: var(--green); }
+    .pill.rejected, .pill.disabled { background: rgba(248,113,113,.15); color: var(--red); }
+    .stat-row { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .stat { flex: 1; min-width: 150px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .stat .v { font-size: 1.4rem; font-weight: 700; }
+    .stat .l { color: var(--muted); font-size: .74rem; margin-top: 2px; }
+    .filters { display: flex; gap: 8px; margin-bottom: 12px; }
+    .filters .field { margin: 0; padding: 8px 12px; font-size: .85rem; }
+    .group-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .group-row .gname { flex: 1; font-weight: 600; }
+    .group-row .gmeta { color: var(--muted); font-size: .76rem; font-weight: 400; }
+
+    #menu {
+      position: absolute; right: 0; top: 40px; background: var(--surface2);
+      border: 1px solid var(--border); border-radius: 10px; padding: 6px; z-index: 120;
+      display: none; min-width: 180px; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+    }
+    #menu.visible { display: block; }
+    #menu button {
+      display: block; width: 100%; text-align: left; padding: 8px 12px; border: none;
+      background: none; color: var(--text); border-radius: 6px; cursor: pointer; font-size: .86rem;
+    }
+    #menu button:hover { background: var(--accent-soft); color: var(--accent); }
+
+    @media (max-width: 720px) {
+      #sidebar { width: 190px; }
+    }
 
     /* ── Header ────────────────────────────────────────────────────── */
     header {
@@ -293,14 +404,23 @@
 </head>
 <body>
 
-<!-- Login -->
-<div id="login-overlay">
-  <div id="login-box">
+<!-- Login / signup -->
+<div id="auth-overlay">
+  <div class="card">
     <div class="logo">💬</div>
     <h1>GoChat</h1>
-    <p>Real-time chat with file sharing</p>
-    <input id="username-input" type="text" placeholder="Enter your name…" maxlength="32" autofocus />
-    <button id="join-btn">Join Chat</button>
+    <p class="sub">Real-time chat with file sharing</p>
+    <div class="tabs">
+      <button id="tab-login" class="on">Log in</button>
+      <button id="tab-signup">Sign up</button>
+    </div>
+    <form id="auth-form" autocomplete="on">
+      <input class="field" id="auth-user" type="text" placeholder="Username" maxlength="32" autocomplete="username" required />
+      <input class="field" id="auth-pass" type="password" placeholder="Password" autocomplete="current-password" required />
+      <input class="field" id="auth-pass2" type="password" placeholder="Repeat password" autocomplete="new-password" style="display:none" />
+      <button class="btn block" id="auth-submit" type="submit">Log in</button>
+    </form>
+    <div class="form-msg" id="auth-msg"></div>
   </div>
 </div>
 
@@ -317,9 +437,14 @@
     <h2>GoChat</h2>
     <span id="status-dot" title="Disconnected"></span>
   </div>
-  <div style="display:flex;align-items:center;gap:8px">
+  <div style="display:flex;align-items:center;gap:8px;position:relative">
+    <button class="btn ghost small" id="admin-btn" style="display:none">🛡 Admin<span id="admin-count"></span></button>
     <span id="user-badge"></span>
-    <button id="change-name-btn" style="display:none" title="Change name">✏️ Change name</button>
+    <button class="btn ghost small" id="menu-btn" style="display:none">⚙</button>
+    <div id="menu">
+      <button id="menu-password">Change password</button>
+      <button id="menu-logout">Log out</button>
+    </div>
   </div>
 </header>
 
@@ -330,63 +455,163 @@
   <span id="upload-pct">0%</span>
 </div>
 
-<!-- Messages -->
-<div id="messages"></div>
-<button id="scroll-btn" title="Scroll to bottom">↓</button>
+<div id="app">
+  <nav id="sidebar">
+    <button class="conv active" data-key="lobby"><span>🌐</span><span class="name">Lobby</span></button>
+    <div class="side-h">Groups <button id="groups-btn" title="Browse / create groups">＋</button></div>
+    <div id="group-list"></div>
+    <div class="side-h">Direct messages <button id="users-refresh" title="Refresh">↻</button></div>
+    <div id="dm-list"></div>
+  </nav>
 
-<!-- Hidden file input -->
-<input id="file-input" type="file" />
+  <section id="main">
+    <div id="conv-header">
+      <span id="conv-title">🌐 Lobby</span>
+      <span id="conv-sub">Everyone on this server (and federated servers)</span>
+      <button class="btn ghost small" id="leave-group-btn" style="display:none">Leave group</button>
+    </div>
 
-<!-- Input area -->
-<div id="input-area">
-  <div class="input-row">
-    <textarea id="msg-input" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" rows="1" disabled></textarea>
-    <button class="icon-btn" id="attach-btn" disabled title="Upload a file from your machine">📎</button>
-    <button id="send-btn" disabled>Send</button>
-  </div>
-  <!-- Shown only for local clients -->
-  <div id="path-panel">
-    <span id="path-label">🖥️ Server path:</span>
-    <input id="server-path-input" type="text" placeholder="e.g. C:\Users\you\report.pdf" disabled />
-    <button id="share-path-btn" disabled>Share Path</button>
+    <!-- Messages -->
+    <div id="messages"></div>
+    <button id="scroll-btn" title="Scroll to bottom">↓</button>
+
+    <!-- Hidden file input -->
+    <input id="file-input" type="file" />
+
+    <!-- Input area -->
+    <div id="input-area">
+      <div class="input-row">
+        <textarea id="msg-input" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" rows="1" disabled></textarea>
+        <button class="icon-btn" id="attach-btn" disabled title="Upload a file from your machine">📎</button>
+        <button id="send-btn" disabled>Send</button>
+      </div>
+      <!-- Shown only for local clients -->
+      <div id="path-panel">
+        <span id="path-label">🖥️ Server path:</span>
+        <input id="server-path-input" type="text" placeholder="e.g. C:\Users\you\report.pdf" disabled />
+        <button id="share-path-btn" disabled>Share Path</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Groups browser -->
+<div class="modal" id="groups-modal">
+  <div class="panel narrow">
+    <div class="panel-h"><h3>Groups</h3><button class="btn ghost small" data-close>✕</button></div>
+    <div class="panel-b">
+      <form id="new-group-form" style="display:flex;gap:8px;margin-bottom:10px">
+        <input class="field" id="new-group-name" placeholder="New group name" maxlength="40" style="margin:0" />
+        <button class="btn" type="submit">Create</button>
+      </form>
+      <div class="form-msg err" id="group-msg"></div>
+      <div id="all-groups"></div>
+    </div>
   </div>
 </div>
 
+<!-- Change password -->
+<div class="modal" id="pw-modal">
+  <div class="panel narrow">
+    <div class="panel-h"><h3>Change password</h3><button class="btn ghost small" data-close>✕</button></div>
+    <form class="panel-b" id="pw-form">
+      <input class="field" id="pw-old" type="password" placeholder="Current password" autocomplete="current-password" />
+      <input class="field" id="pw-new" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" />
+      <button class="btn block" type="submit">Update</button>
+      <div class="form-msg" id="pw-msg"></div>
+    </form>
+  </div>
+</div>
+
+<!-- Admin panel -->
+<div class="modal" id="admin-modal">
+  <div class="panel">
+    <div class="panel-h">
+      <h3>🛡 Admin</h3>
+      <div class="tabs" id="admin-tabs">
+        <button data-tab="pending" class="on">Pending</button>
+        <button data-tab="users">All users</button>
+        <button data-tab="events">Entry log</button>
+        <button data-tab="groups">Groups</button>
+      </div>
+      <button class="btn ghost small" data-close>✕</button>
+    </div>
+    <div class="panel-b" id="admin-body"></div>
+  </div>
+</div>
+
+
 <script>
 // ── DOM ───────────────────────────────────────────────────────────────────────
-const loginOverlay    = document.getElementById('login-overlay');
-const usernameInput   = document.getElementById('username-input');
-const joinBtn         = document.getElementById('join-btn');
-const userBadge       = document.getElementById('user-badge');
-const changeNameBtn   = document.getElementById('change-name-btn');
-const statusDot       = document.getElementById('status-dot');
-const messagesEl      = document.getElementById('messages');
-const msgInput        = document.getElementById('msg-input');
-const sendBtn         = document.getElementById('send-btn');
-const attachBtn       = document.getElementById('attach-btn');
-const fileInput       = document.getElementById('file-input');
-const scrollBtn       = document.getElementById('scroll-btn');
-const dropOverlay     = document.getElementById('drop-overlay');
-const uploadBar       = document.getElementById('upload-bar');
-const uploadFill      = document.getElementById('upload-fill');
-const uploadFilename  = document.getElementById('upload-filename');
-const uploadPct       = document.getElementById('upload-pct');
-const pathPanel       = document.getElementById('path-panel');
-const serverPathInput = document.getElementById('server-path-input');
-const sharePathBtn    = document.getElementById('share-path-btn');
+const $ = id => document.getElementById(id);
+const authOverlay     = $('auth-overlay');
+const userBadge       = $('user-badge');
+const statusDot       = $('status-dot');
+const messagesEl      = $('messages');
+const msgInput        = $('msg-input');
+const sendBtn         = $('send-btn');
+const attachBtn       = $('attach-btn');
+const fileInput       = $('file-input');
+const scrollBtn       = $('scroll-btn');
+const dropOverlay     = $('drop-overlay');
+const uploadBar       = $('upload-bar');
+const uploadFill      = $('upload-fill');
+const uploadFilename  = $('upload-filename');
+const uploadPct       = $('upload-pct');
+const pathPanel       = $('path-panel');
+const serverPathInput = $('server-path-input');
+const sharePathBtn    = $('share-path-btn');
 
 let ws            = null;
+let me            = null;      // {username, isAdmin}
 let username      = '';
 let atBottom      = true;
-let historyLoaded = false;
 let clientIsLocal = false;
+let reconnectTimer = null;
 
-// ── Session persistence ───────────────────────────────────────────────────────
-const LS_USER = 'gochat_username';
+// ── Conversations ─────────────────────────────────────────────────────────────
+// key: 'lobby' | 'g:<id>' | 'dm:<lowercased username>'
+const convs = new Map();
+let activeKey = 'lobby';
+let groups = [];          // groups I belong to
+let users  = [];          // [{username, online}]
+let dmPartners = [];      // usernames, most recent first
+const PAGE = 50;
 
-function saveSession(name) { localStorage.setItem(LS_USER, name); }
-function clearSession()    { localStorage.removeItem(LS_USER); }
-function savedUsername()   { return localStorage.getItem(LS_USER) || ''; }
+function conv(key, init = {}) {
+  if (!convs.has(key)) {
+    convs.set(key, { key, msgs: [], ids: new Set(), loaded: key === 'lobby', unread: 0, hasOlder: false, ...init });
+  }
+  return convs.get(key);
+}
+conv('lobby', { kind: 'lobby', title: 'Lobby' });
+
+function keyFor(msg) {
+  if (msg.to) {
+    const other = msg.username.toLowerCase() === username.toLowerCase() ? msg.to : msg.username;
+    return 'dm:' + other.toLowerCase();
+  }
+  if (msg.groupId) return 'g:' + msg.groupId;
+  return 'lobby';
+}
+
+// target fields for outgoing messages in the active conversation
+function target() {
+  const c = convs.get(activeKey);
+  if (c.kind === 'dm')    return { to: c.peer };
+  if (c.kind === 'group') return { groupId: c.groupId };
+  return {};
+}
+
+function addMsg(key, msg, { prepend = false } = {}) {
+  const c = conv(key);
+  if (msg.msgId) {
+    if (c.ids.has(msg.msgId)) return false;
+    c.ids.add(msg.msgId);
+  }
+  prepend ? c.msgs.unshift(msg) : c.msgs.push(msg);
+  return true;
+}
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function esc(s) {
@@ -404,6 +629,9 @@ function fmtSize(b) {
 
 function fmtTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+function fmtDateTime(iso) {
+  return new Date(iso).toLocaleString([], { dateStyle:'short', timeStyle:'medium' });
 }
 
 function initials(name) { return name.slice(0,2).toUpperCase(); }
@@ -423,6 +651,25 @@ function fileIcon(name) {
   return m[ext] || '📁';
 }
 
+async function api(path, opts = {}) {
+  const init = { credentials: 'same-origin', ...opts };
+  if (opts.json !== undefined) {
+    init.method = init.method || 'POST';
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(opts.json);
+  }
+  const res = await fetch(path, init);
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    const err = new Error((data && data.error) || `HTTP ${res.status}`);
+    err.status = res.status;
+    if (res.status === 401 && me) showAuth('Your session ended — please log in again.');
+    throw err;
+  }
+  return data;
+}
+
 // ── Scroll ────────────────────────────────────────────────────────────────────
 messagesEl.addEventListener('scroll', () => {
   const gap = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
@@ -432,8 +679,8 @@ messagesEl.addEventListener('scroll', () => {
 scrollBtn.addEventListener('click', () =>
   messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' }));
 
-function scrollToBottom() {
-  messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
+function scrollToBottom(smooth = true) {
+  messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
 }
 
 // ── Textarea auto-resize ──────────────────────────────────────────────────────
@@ -443,79 +690,211 @@ msgInput.addEventListener('input', () => {
 });
 
 // ── Render messages ───────────────────────────────────────────────────────────
-function appendMessage(msg, fromHistory = false) {
-  const wasAtBottom = atBottom;
-
+function msgEl(msg) {
   if (msg.type === 'system') {
     const el = document.createElement('div');
     el.className = 'msg system';
     el.innerHTML = `<div class="sys-msg">${esc(msg.content)} <span style="opacity:.45">${fmtTime(msg.timestamp)}</span></div>`;
-    messagesEl.appendChild(el);
-  } else {
-    const own = msg.username === username;
-    const wrap = document.createElement('div');
-    wrap.className = 'msg' + (own ? ' own' : '') + (fromHistory ? ' from-history' : '');
-
-    const peerTag = msg.peerOrigin
-      ? `<span class="peer-tag">via ${esc(msg.peerOrigin)}</span>`
-      : '';
-    let inner = `<div class="sender">${esc(msg.username)}${peerTag}</div>`;
-
-    if (msg.type === 'file') {
-      const dl = `/download?token=${encodeURIComponent(msg.fileToken)}`;
-      inner += `
-        <a class="file-card" href="${dl}" download="${esc(msg.fileName)}">
-          <span class="file-icon">${fileIcon(msg.fileName)}</span>
-          <div class="file-meta">
-            <div class="fn">${esc(msg.fileName)}</div>
-            <div class="fs">${fmtSize(msg.fileSize)}</div>
-          </div>
-          <span class="dl-btn">⬇ Download</span>
-        </a>`;
-      if (msg.content && msg.content !== msg.fileName) {
-        inner += `<div class="text" style="margin-top:6px">${esc(msg.content)}</div>`;
-      }
-    } else {
-      inner += `<div class="text">${esc(msg.content)}</div>`;
-    }
-
-    inner += `<div class="ts">${fmtTime(msg.timestamp)}</div>`;
-
-    wrap.innerHTML = `
-      <div class="avatar">${initials(msg.username)}</div>
-      <div class="bubble">${inner}</div>`;
-    messagesEl.appendChild(wrap);
+    return el;
   }
+  const own = msg.username.toLowerCase() === username.toLowerCase();
+  const wrap = document.createElement('div');
+  wrap.className = 'msg' + (own ? ' own' : '');
 
-  if (!fromHistory && wasAtBottom) scrollToBottom();
+  const peerTag = msg.peerOrigin ? `<span class="peer-tag">via ${esc(msg.peerOrigin)}</span>` : '';
+  let inner = `<div class="sender">${esc(msg.username)}${peerTag}</div>`;
+
+  if (msg.type === 'file') {
+    const dl = `/download?token=${encodeURIComponent(msg.fileToken)}`;
+    inner += `
+      <a class="file-card" href="${dl}" download="${esc(msg.fileName)}">
+        <span class="file-icon">${fileIcon(msg.fileName)}</span>
+        <div class="file-meta">
+          <div class="fn">${esc(msg.fileName)}</div>
+          <div class="fs">${fmtSize(msg.fileSize)}</div>
+        </div>
+        <span class="dl-btn">⬇ Download</span>
+      </a>`;
+    if (msg.content && msg.content !== msg.fileName) {
+      inner += `<div class="text" style="margin-top:6px">${esc(msg.content)}</div>`;
+    }
+  } else {
+    inner += `<div class="text">${esc(msg.content)}</div>`;
+  }
+  inner += `<div class="ts">${fmtTime(msg.timestamp)}</div>`;
+  wrap.innerHTML = `<div class="avatar">${initials(msg.username)}</div><div class="bubble">${inner}</div>`;
+  return wrap;
 }
 
-function appendHistoryDivider() {
-  const el = document.createElement('div');
-  el.className = 'history-divider';
-  el.textContent = 'previous messages';
-  messagesEl.appendChild(el);
+function renderActive() {
+  const c = convs.get(activeKey);
+  messagesEl.innerHTML = '';
+  if (c.hasOlder) {
+    const b = document.createElement('button');
+    b.className = 'btn ghost small'; b.id = 'load-older'; b.textContent = 'Load older messages';
+    b.onclick = () => loadHistory(c, true);
+    messagesEl.appendChild(b);
+  }
+  if (c.loaded && c.msgs.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'history-divider'; e.textContent = 'no messages yet';
+    messagesEl.appendChild(e);
+  }
+  c.msgs.forEach(m => messagesEl.appendChild(msgEl(m)));
+  scrollToBottom(false);
 }
+
+// appendMessage(msg): add a message that arrived live (or a local notice).
+function appendMessage(msg) {
+  // local notices and server warnings (⚠️) belong to whatever is on screen
+  const key = msg.type === 'system' && !msg.groupId && (msg.local || String(msg.content).startsWith('⚠️'))
+    ? activeKey : keyFor(msg);
+  if (!addMsg(key, msg)) return;
+  if (key === activeKey) {
+    const wasAtBottom = atBottom;
+    messagesEl.querySelector('.history-divider')?.remove();
+    messagesEl.appendChild(msgEl(msg));
+    if (wasAtBottom) scrollToBottom();
+  } else if (msg.type !== 'system') {
+    const c = convs.get(key);
+    c.unread++;
+    if (key.startsWith('dm:') && !dmPartners.some(n => n.toLowerCase() === key.slice(3))) {
+      dmPartners.unshift(msg.username);
+    }
+    renderSidebar();
+  }
+}
+
+function notice(text) {
+  appendMessage({ type: 'system', content: text, timestamp: new Date().toISOString(), local: true });
+}
+
+// ── History for groups / DMs (REST, paged) ────────────────────────────────────
+async function loadHistory(c, older = false) {
+  if (c.kind === 'lobby') return;
+  const first = c.msgs.find(m => m.id);
+  const before = older && first ? first.id : 0;
+  const url = c.kind === 'dm'
+    ? `/api/dm/history?with=${encodeURIComponent(c.peer)}&limit=${PAGE}&before=${before}`
+    : `/api/groups/history?id=${c.groupId}&limit=${PAGE}&before=${before}`;
+  try {
+    const msgs = await api(url);
+    for (let i = msgs.length - 1; i >= 0; i--) addMsg(c.key, msgs[i], { prepend: true });
+    c.hasOlder = msgs.length === PAGE;
+    c.loaded = true;
+    if (c.key === activeKey) {
+      const h = messagesEl.scrollHeight;
+      renderActive();
+      if (older) messagesEl.scrollTop = messagesEl.scrollHeight - h;
+    }
+  } catch (e) {
+    if (c.key === activeKey) notice('Could not load history: ' + e.message);
+  }
+}
+
+// ── Sidebar ───────────────────────────────────────────────────────────────────
+function convButton(key, icon, label, extra = '') {
+  const c = conv(key);
+  const b = document.createElement('button');
+  b.className = 'conv' + (key === activeKey ? ' active' : '');
+  b.dataset.key = key;
+  b.innerHTML = `${icon}<span class="name">${esc(label)}</span>${extra}${c.unread ? `<span class="unread">${c.unread}</span>` : ''}`;
+  b.onclick = () => openConv(key);
+  return b;
+}
+
+function renderSidebar() {
+  const lobbyBtn = document.querySelector('#sidebar > .conv[data-key="lobby"]');
+  lobbyBtn.classList.toggle('active', activeKey === 'lobby');
+  const lc = convs.get('lobby');
+  lobbyBtn.innerHTML = `<span>🌐</span><span class="name">Lobby</span>${lc.unread ? `<span class="unread">${lc.unread}</span>` : ''}`;
+
+  const gl = $('group-list'); gl.innerHTML = '';
+  if (!groups.length) gl.innerHTML = '<div class="side-empty">No groups yet — press ＋</div>';
+  groups.forEach(g => {
+    conv('g:' + g.id, { kind: 'group', groupId: g.id, title: g.name });
+    gl.appendChild(convButton('g:' + g.id, '<span>#</span>', g.name));
+  });
+
+  const dl = $('dm-list'); dl.innerHTML = '';
+  const online = new Map(users.map(u => [u.username.toLowerCase(), u]));
+  const order = [...dmPartners];
+  users.forEach(u => { if (!order.some(n => n.toLowerCase() === u.username.toLowerCase())) order.push(u.username); });
+  const shown = order.filter(n => n.toLowerCase() !== username.toLowerCase());
+  if (!shown.length) dl.innerHTML = '<div class="side-empty">No other users yet</div>';
+  shown.forEach(n => {
+    const u = online.get(n.toLowerCase());
+    const name = u ? u.username : n;
+    conv('dm:' + name.toLowerCase(), { kind: 'dm', peer: name, title: name });
+    dl.appendChild(convButton('dm:' + name.toLowerCase(), `<span class="dot${u && u.online ? ' on' : ''}"></span>`, name));
+  });
+}
+
+function openConv(key) {
+  activeKey = key;
+  const c = conv(key);
+  c.unread = 0;
+  const title = $('conv-title'), sub = $('conv-sub');
+  $('leave-group-btn').style.display = c.kind === 'group' ? '' : 'none';
+  if (c.kind === 'lobby') { title.textContent = '🌐 Lobby'; sub.textContent = 'Everyone on this server (and federated servers)'; }
+  if (c.kind === 'group') { title.textContent = '# ' + c.title; sub.textContent = 'Group · saved to the database'; }
+  if (c.kind === 'dm')    { title.textContent = '💬 ' + c.title; sub.textContent = 'Direct message · private, stored compressed'; }
+  msgInput.placeholder = c.kind === 'dm' ? `Message ${c.title}…` : 'Type a message… (Enter to send, Shift+Enter for newline)';
+  renderSidebar();
+  renderActive();
+  if (!c.loaded) loadHistory(c);
+  msgInput.focus();
+}
+
+$('sidebar').querySelector('[data-key="lobby"]').onclick = () => openConv('lobby');
+$('users-refresh').onclick = () => refreshLists();
+
+async function refreshLists() {
+  try {
+    const [u, p, g] = await Promise.all([api('/api/users'), api('/api/dm/partners'), api('/api/groups')]);
+    users = u; dmPartners = p; groups = g.filter(x => x.isMember);
+    renderSidebar();
+  } catch {}
+}
+
+$('leave-group-btn').onclick = async () => {
+  const c = convs.get(activeKey);
+  if (c.kind !== 'group' || !confirm(`Leave group "${c.title}"?`)) return;
+  try {
+    await api(`/api/groups/leave?id=${c.groupId}`, { method: 'POST' });
+    convs.delete(c.key);
+    groups = groups.filter(g => g.id !== c.groupId);
+    openConv('lobby');
+  } catch (e) { notice(e.message); }
+};
 
 // ── WebSocket ─────────────────────────────────────────────────────────────────
-function connect(user) {
+function connect() {
+  clearTimeout(reconnectTimer);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws?username=${encodeURIComponent(user)}`);
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  let opened = false;
 
   ws.onopen = () => {
+    opened = true;
     statusDot.classList.add('on');
     statusDot.title = 'Connected';
     setUIEnabled(true);
-    historyLoaded = false;
     msgInput.focus();
   };
 
-  ws.onclose = () => {
+  ws.onclose = async () => {
     statusDot.classList.remove('on');
     statusDot.title = 'Disconnected';
     setUIEnabled(false);
-    appendMessage({ type:'system', content:'Disconnected. Reconnecting in 3 s…', timestamp: new Date().toISOString() });
-    setTimeout(() => connect(user), 3000);
+    if (!me) return;
+    // A refused handshake (e.g. session revoked) never opens: re-check login.
+    if (!opened) {
+      try { await api('/api/me'); } catch { return; }
+    } else {
+      notice('Disconnected. Reconnecting in 3 s…');
+    }
+    reconnectTimer = setTimeout(connect, 3000);
   };
 
   ws.onerror = err => console.error('ws error', err);
@@ -525,30 +904,31 @@ function connect(user) {
       let parsed;
       try { parsed = JSON.parse(line); } catch { return; }
 
-      // session_info — configures UI based on whether this is a local client
       if (parsed.type === 'session_info') {
         clientIsLocal = parsed.isLocal;
         pathPanel.classList.toggle('visible', clientIsLocal);
-        if (clientIsLocal) {
-          serverPathInput.disabled = false;
-          sharePathBtn.disabled    = false;
-          pathPanel.title = '';
-        }
+        if (clientIsLocal) { serverPathInput.disabled = false; sharePathBtn.disabled = false; }
         return;
       }
-
-      // history batch from server
       if (parsed.type === 'history' && Array.isArray(parsed.messages)) {
-        if (parsed.messages.length > 0) {
-          appendHistoryDivider();
-          parsed.messages.forEach(m => appendMessage(m, true));
-          scrollToBottom();
-        }
-        historyLoaded = true;
+        parsed.messages.forEach(m => addMsg('lobby', m));
+        if (activeKey === 'lobby') renderActive();
         return;
       }
-
+      if (parsed.type === 'kicked') {
+        me = null;
+        showAuth(parsed.content);
+        return;
+      }
+      if (parsed.type === 'admin_pending') {
+        refreshAdminCount();
+        return;
+      }
       appendMessage(parsed);
+      if (parsed.type === 'system' && !parsed.groupId && /joined|left/.test(parsed.content)) {
+        clearTimeout(connect.usersT);
+        connect.usersT = setTimeout(refreshLists, 500);
+      }
     });
   };
 }
@@ -557,7 +937,6 @@ function setUIEnabled(on) {
   msgInput.disabled  = !on;
   sendBtn.disabled   = !on;
   attachBtn.disabled = !on || uploading;
-  // path panel buttons only enabled when local AND connected
   if (clientIsLocal) {
     serverPathInput.disabled = !on;
     sharePathBtn.disabled    = !on;
@@ -568,7 +947,7 @@ function setUIEnabled(on) {
 function sendText() {
   const text = msgInput.value.trim();
   if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ type: 'text', content: text }));
+  ws.send(JSON.stringify({ type: 'text', content: text, ...target() }));
   msgInput.value = '';
   msgInput.style.height = 'auto';
 }
@@ -585,6 +964,7 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
 });
 
+
 // ── Chunked upload ────────────────────────────────────────────────────────────
 // The file is split into chunks (size chosen by the server). Chunks upload a
 // few at a time and each one is retried on failure. Only after EVERY chunk is
@@ -600,14 +980,15 @@ window.addEventListener('beforeunload', e => {
 async function handleFileShare(file) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   if (uploading) {
-    appendMessage({ type: 'system', content: 'Please wait — another upload is still in progress.', timestamp: new Date().toISOString() });
+    appendMessage({ local: true, type: 'system', content: 'Please wait — another upload is still in progress.', timestamp: new Date().toISOString() });
     return;
   }
   if (file.size === 0) {
-    appendMessage({ type: 'system', content: 'Cannot upload an empty file.', timestamp: new Date().toISOString() });
+    appendMessage({ local: true, type: 'system', content: 'Cannot upload an empty file.', timestamp: new Date().toISOString() });
     return;
   }
 
+  const dest = target();   // conversation chosen when the upload started
   uploading = true;
   attachBtn.disabled = true;
   setUploadProgress(file.name, 0);
@@ -616,9 +997,10 @@ async function handleFileShare(file) {
     const { token, fileName, fileSize } = await uploadFileChunked(file);
     // Wait for the chat connection in case it dropped during a long upload.
     await waitForSocket(60000);
-    ws.send(JSON.stringify({ type: 'file', fileToken: token, fileName, fileSize }));
+    ws.send(JSON.stringify({ type: 'file', fileToken: token, fileName, fileSize, ...dest }));
   } catch (err) {
     appendMessage({
+      local: true,
       type: 'system',
       content: `Upload failed: ${err.message}`,
       timestamp: new Date().toISOString(),
@@ -739,7 +1121,7 @@ function hideUploadProgress() {
 function sendServerPath() {
   const path = serverPathInput.value.trim();
   if (!path || !ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ type: 'server_file', content: path }));
+  ws.send(JSON.stringify({ type: 'server_file', content: path, ...target() }));
   serverPathInput.value = '';
 }
 
@@ -772,49 +1154,302 @@ document.addEventListener('drop', e => {
   if (file) handleFileShare(file);
 });
 
-// ── Login ─────────────────────────────────────────────────────────────────────
-function startSession(name) {
-  username = name.trim();
-  saveSession(username);
-  userBadge.textContent = username;
-  userBadge.style.display = 'inline-block';
-  changeNameBtn.style.display = 'inline-block';
-  loginOverlay.style.display = 'none';
-  connect(username);
+// ── Login / signup ────────────────────────────────────────────────────────────
+let authMode = 'login';
+function setAuthMode(mode) {
+  authMode = mode;
+  $('tab-login').classList.toggle('on', mode === 'login');
+  $('tab-signup').classList.toggle('on', mode === 'signup');
+  $('auth-pass2').style.display = mode === 'signup' ? '' : 'none';
+  $('auth-pass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  $('auth-submit').textContent = mode === 'signup' ? 'Request account' : 'Log in';
+  setAuthMsg('');
 }
+function setAuthMsg(text, ok = false) {
+  const el = $('auth-msg');
+  el.textContent = text;
+  el.className = 'form-msg ' + (ok ? 'ok' : 'err');
+}
+$('tab-login').onclick  = () => setAuthMode('login');
+$('tab-signup').onclick = () => setAuthMode('signup');
 
-joinBtn.addEventListener('click', () => {
-  const name = usernameInput.value.trim();
-  if (!name) { usernameInput.focus(); return; }
-  startSession(name);
+$('auth-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const u = $('auth-user').value.trim(), p = $('auth-pass').value;
+  if (authMode === 'signup' && p !== $('auth-pass2').value) return setAuthMsg('Passwords do not match.');
+  $('auth-submit').disabled = true;
+  try {
+    if (authMode === 'signup') {
+      const r = await api('/api/signup', { json: { username: u, password: p } });
+      setAuthMode('login');
+      $('auth-pass').value = ''; $('auth-pass2').value = '';
+      setAuthMsg(r.message, true);
+    } else {
+      const user = await api('/api/login', { json: { username: u, password: p } });
+      $('auth-pass').value = '';
+      startSession(user);
+    }
+  } catch (err) {
+    setAuthMsg(err.message);
+  } finally {
+    $('auth-submit').disabled = false;
+  }
 });
 
-usernameInput.addEventListener('keydown', e => e.key === 'Enter' && joinBtn.click());
-
-changeNameBtn.addEventListener('click', () => {
+function showAuth(message) {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  clearSession();
-  messagesEl.innerHTML = '';
-  historyLoaded = false;
-  clientIsLocal = false;
-  pathPanel.classList.remove('visible');
+  clearTimeout(reconnectTimer);
+  me = null;
   setUIEnabled(false);
   statusDot.classList.remove('on');
+  document.querySelectorAll('.modal.visible').forEach(m => m.classList.remove('visible'));
+  authOverlay.classList.add('visible');
+  setAuthMode('login');
+  if (message) setAuthMsg(message);
+  setTimeout(() => $('auth-user').focus(), 50);
+}
+
+function startSession(user) {
+  me = user;
+  username = user.username;
+  userBadge.textContent = username + (user.isAdmin ? ' · admin' : '');
+  userBadge.style.display = 'inline-block';
+  $('menu-btn').style.display = '';
+  $('admin-btn').style.display = user.isAdmin ? '' : 'none';
+  authOverlay.classList.remove('visible');
+  convs.clear();
+  conv('lobby', { kind: 'lobby', title: 'Lobby' });
+  activeKey = 'lobby';
+  openConv('lobby');
+  refreshLists();
+  if (user.isAdmin) refreshAdminCount();
+  connect();
+}
+
+// ── Header menu ───────────────────────────────────────────────────────────────
+$('menu-btn').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('visible'); };
+document.addEventListener('click', () => $('menu').classList.remove('visible'));
+$('menu-logout').onclick = async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch {}
   userBadge.style.display = 'none';
-  changeNameBtn.style.display = 'none';
-  usernameInput.value = '';
-  loginOverlay.style.display = 'flex';
-  setTimeout(() => usernameInput.focus(), 50);
+  $('menu-btn').style.display = 'none';
+  $('admin-btn').style.display = 'none';
+  messagesEl.innerHTML = '';
+  showAuth('');
+};
+$('menu-password').onclick = () => {
+  $('pw-old').value = ''; $('pw-new').value = ''; $('pw-msg').textContent = '';
+  $('pw-modal').classList.add('visible');
+  $('pw-old').focus();
+};
+$('pw-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('pw-msg');
+  try {
+    await api('/api/password', { json: { old: $('pw-old').value, new: $('pw-new').value } });
+    msg.className = 'form-msg ok'; msg.textContent = 'Password updated.';
+    $('pw-old').value = ''; $('pw-new').value = '';
+  } catch (err) {
+    msg.className = 'form-msg err'; msg.textContent = err.message;
+  }
 });
 
-// ── Auto-login from saved session ─────────────────────────────────────────────
-(function init() {
-  const saved = savedUsername();
-  if (saved) {
-    usernameInput.value = saved;
-    startSession(saved);
+// modals: close button / backdrop click / Escape
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('visible'); });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.querySelectorAll('.modal.visible').forEach(m => m.classList.remove('visible'));
+});
+
+// ── Groups browser ────────────────────────────────────────────────────────────
+$('groups-btn').onclick = () => { $('groups-modal').classList.add('visible'); $('group-msg').textContent = ''; loadAllGroups(); };
+
+async function loadAllGroups() {
+  const box = $('all-groups');
+  try {
+    const all = await api('/api/groups');
+    groups = all.filter(g => g.isMember);
+    renderSidebar();
+    box.innerHTML = all.length ? '' : '<div class="side-empty">No groups exist yet.</div>';
+    all.forEach(g => {
+      const row = document.createElement('div');
+      row.className = 'group-row';
+      row.innerHTML = `<div class="gname"># ${esc(g.name)}<div class="gmeta">${g.members} member${g.members === 1 ? '' : 's'} · by ${esc(g.createdBy)}</div></div>`;
+      const b = document.createElement('button');
+      b.className = 'btn small' + (g.isMember ? ' ghost' : '');
+      b.textContent = g.isMember ? 'Open' : 'Join';
+      b.onclick = async () => {
+        try {
+          if (!g.isMember) await api(`/api/groups/join?id=${g.id}`, { method: 'POST' });
+          await loadAllGroups();
+          $('groups-modal').classList.remove('visible');
+          openConv('g:' + g.id);
+        } catch (e) { $('group-msg').textContent = e.message; }
+      };
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+  } catch (e) { $('group-msg').textContent = e.message; }
+}
+
+$('new-group-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('new-group-name').value.trim();
+  if (!name) return;
+  try {
+    const g = await api('/api/groups', { json: { name } });
+    $('new-group-name').value = '';
+    await loadAllGroups();
+    $('groups-modal').classList.remove('visible');
+    openConv('g:' + g.id);
+  } catch (err) { $('group-msg').textContent = err.message; }
+});
+
+// ── Admin panel ───────────────────────────────────────────────────────────────
+let adminTab = 'pending';
+
+async function refreshAdminCount() {
+  if (!me || !me.isAdmin) return;
+  try {
+    const s = await api('/api/admin/stats');
+    const el = $('admin-count');
+    el.textContent = s.pendingUsers;
+    el.style.display = s.pendingUsers ? 'inline' : 'none';
+    if (adminTab === 'pending' && $('admin-modal').classList.contains('visible')) renderAdmin();
+  } catch {}
+}
+
+$('admin-btn').onclick = () => { $('admin-modal').classList.add('visible'); renderAdmin(); };
+$('admin-tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+  adminTab = b.dataset.tab;
+  $('admin-tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  renderAdmin();
+});
+
+async function setStatus(user, status) {
+  if (status !== 'approved' && !confirm(`${status === 'rejected' ? 'Reject' : 'Disable'} ${user.username}?`)) return;
+  try {
+    await api('/api/admin/users/status', { json: { userId: user.id, status } });
+    renderAdmin();
+    refreshAdminCount();
+    refreshLists();
+  } catch (e) { alert(e.message); }
+}
+
+function userActions(u) {
+  const td = document.createElement('td');
+  td.className = 'actions';
+  const add = (label, cls, status) => {
+    const b = document.createElement('button');
+    b.className = 'btn small ' + cls; b.textContent = label;
+    b.onclick = () => setStatus(u, status);
+    td.appendChild(b);
+  };
+  if (u.status !== 'approved') add(u.status === 'pending' ? 'Approve' : 'Re-enable', 'green', 'approved');
+  if (u.status === 'pending') add('Reject', 'red', 'rejected');
+  if (u.status === 'approved' && u.id !== me.id) add('Disable', 'red', 'disabled');
+  return td;
+}
+
+async function renderAdmin() {
+  const body = $('admin-body');
+  try {
+    if (adminTab === 'pending' || adminTab === 'users') {
+      const [list, stats] = await Promise.all([
+        api('/api/admin/users' + (adminTab === 'pending' ? '?status=pending' : '')),
+        api('/api/admin/stats'),
+      ]);
+      body.innerHTML = `
+        <div class="stat-row">
+          <div class="stat"><div class="v">${stats.pendingUsers}</div><div class="l">waiting for approval</div></div>
+          <div class="stat"><div class="v">${stats.onlineUsers}</div><div class="l">online now</div></div>
+          <div class="stat"><div class="v">${stats.dmCount}</div><div class="l">direct messages · ${fmtSize(stats.dmStoredBytes)} stored</div></div>
+        </div>`;
+      if (!list.length) {
+        body.insertAdjacentHTML('beforeend', `<div class="side-empty">${adminTab === 'pending' ? 'No signups waiting for approval.' : 'No users.'}</div>`);
+        return;
+      }
+      const t = document.createElement('table');
+      t.className = 'grid';
+      t.innerHTML = '<tr><th>User</th><th>Status</th><th>Signed up</th><th>Approved</th><th>Last seen</th><th></th></tr>';
+      list.forEach(u => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><b>${esc(u.username)}</b>${u.isAdmin ? ' <span class="pill approved">admin</span>' : ''}</td>
+          <td><span class="pill ${u.status}">${u.status}</span></td>
+          <td>${fmtDateTime(u.createdAt)}</td>
+          <td>${u.approvedAt ? fmtDateTime(u.approvedAt) + (u.approvedBy ? ' by ' + esc(u.approvedBy) : '') : '—'}</td>
+          <td>${u.lastSeen ? fmtDateTime(u.lastSeen) : '—'}</td>`;
+        tr.appendChild(userActions(u));
+        t.appendChild(tr);
+      });
+      body.appendChild(t);
+    } else if (adminTab === 'events') {
+      body.innerHTML = `
+        <form class="filters" id="ev-filter">
+          <input class="field" id="ev-user" placeholder="Filter by user" value="${esc(renderAdmin.evUser || '')}" />
+          <select class="field" id="ev-type">
+            ${['', 'signup', 'approved', 'rejected', 'disabled', 'login', 'login_failed', 'login_blocked', 'logout',
+               'connect', 'disconnect', 'group_create', 'group_join', 'group_leave', 'group_delete', 'password_changed']
+              .map(e => `<option value="${e}" ${e === (renderAdmin.evType || '') ? 'selected' : ''}>${e || 'all events'}</option>`).join('')}
+          </select>
+          <button class="btn small" type="submit">Filter</button>
+        </form>`;
+      $('ev-filter').onsubmit = e => {
+        e.preventDefault();
+        renderAdmin.evUser = $('ev-user').value.trim();
+        renderAdmin.evType = $('ev-type').value;
+        renderAdmin();
+      };
+      const q = new URLSearchParams({ limit: 300 });
+      if (renderAdmin.evUser) q.set('user', renderAdmin.evUser);
+      if (renderAdmin.evType) q.set('event', renderAdmin.evType);
+      const evs = await api('/api/admin/events?' + q);
+      const t = document.createElement('table');
+      t.className = 'grid';
+      t.innerHTML = '<tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th><th>IP</th></tr>' +
+        evs.map(e => `<tr><td>${fmtDateTime(e.createdAt)}</td><td>${esc(e.username)}</td><td>${esc(e.event)}</td>
+          <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.detail || '')}">${esc(e.detail || '')}</td>
+          <td>${esc(e.ip || '')}</td></tr>`).join('');
+      body.appendChild(t);
+      if (!evs.length) body.insertAdjacentHTML('beforeend', '<div class="side-empty" style="margin-top:10px">No matching events.</div>');
+    } else if (adminTab === 'groups') {
+      const all = await api('/api/groups');
+      body.innerHTML = all.length ? '' : '<div class="side-empty">No groups.</div>';
+      if (!all.length) return;
+      const t = document.createElement('table');
+      t.className = 'grid';
+      t.innerHTML = '<tr><th>Group</th><th>Members</th><th>Created by</th><th>Created</th><th></th></tr>';
+      all.forEach(g => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><b># ${esc(g.name)}</b></td><td>${g.members}</td><td>${esc(g.createdBy)}</td><td>${fmtDateTime(g.createdAt)}</td>`;
+        const td = document.createElement('td'); td.className = 'actions';
+        const b = document.createElement('button');
+        b.className = 'btn small red'; b.textContent = 'Delete';
+        b.onclick = async () => {
+          if (!confirm(`Delete group "${g.name}" and all its messages?`)) return;
+          try { await api(`/api/admin/groups/delete?id=${g.id}`, { method: 'POST' }); renderAdmin(); refreshLists(); }
+          catch (e) { alert(e.message); }
+        };
+        td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
+      });
+      body.appendChild(t);
+    }
+  } catch (e) {
+    body.innerHTML = `<div class="form-msg err">${esc(e.message)}</div>`;
+  }
+}
+
+// ── Start: resume an existing session or show login ───────────────────────────
+(async function init() {
+  try {
+    startSession(await api('/api/me'));
+  } catch {
+    showAuth('');
   }
 })();
+setInterval(() => { if (me) refreshLists(); }, 30000);
 </script>
 </body>
 </html>

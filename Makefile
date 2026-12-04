@@ -12,13 +12,16 @@ VOLUMES ?= -v C:/:/c
 
 # Shared secret for peer federation. Override per-environment.
 PEER_SECRET ?= changeme
+# First admin's password (only used on an empty database). Empty = random,
+# printed once in the container log.
+ADMIN_PASSWORD ?=
 
 .PHONY: help \
         run build \
         docker-build docker-run docker-stop docker-restart docker-logs docker-clean \
         bridge-build bridge-run bridge-docker-build \
         compose-up compose-down compose-logs compose-build \
-        deploy clean
+        deploy migrate-status clean
 
 # ── Help ───────────────────────────────────────────────────────────────────────
 
@@ -29,7 +32,7 @@ help: ## Show available targets
 # ── Native Go (requires Go ≥ 1.21) ────────────────────────────────────────────
 
 run: ## Run chat server with `go run` (no build step)
-	go run main.go
+	go run .
 
 build: ## Compile chat server binary → ./chat
 	go build -o $(BINARY) .
@@ -43,6 +46,8 @@ docker-run: ## Start a single chat container on PORT
 	@docker inspect $(IMAGE) > /dev/null 2>&1 || $(MAKE) docker-build
 	docker run -d --name $(CONT) -p $(PORT):8080 \
 	  -e GOCHAT_PEER_SECRET=$(PEER_SECRET) \
+	  -e GOCHAT_ADMIN_PASSWORD=$(ADMIN_PASSWORD) \
+	  -v gochat-data:/app/data \
 	  $(VOLUMES) $(IMAGE)
 	@echo ""
 	@echo "  GoChat → http://localhost:$(PORT)"
@@ -95,6 +100,9 @@ compose-logs: ## Tail logs for all compose services (Ctrl-C to stop)
 # ── Compound ──────────────────────────────────────────────────────────────────
 
 deploy: docker-build docker-run ## Build + start single server (first-run)
+
+migrate-status: ## Show goose migration status of ./data/gochat.db
+	go run github.com/pressly/goose/v3/cmd/goose@latest -dir migrations sqlite3 data/gochat.db status
 
 clean: docker-stop ## Remove native binary and stop Docker container
 	rm -f $(BINARY) $(BINARY).exe $(BRIDGE_BIN)

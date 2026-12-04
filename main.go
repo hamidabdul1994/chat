@@ -6,15 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	logger "github.com/hamidabdul1994/go-logger"
 	"io"
-	"log"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,8 +33,8 @@ const (
 	maxHistory = 100
 )
 
-// maxUploadBytes is the largest accepted upload. Default 2 GB; override with
-// GOCHAT_MAX_UPLOAD_MB (e.g. GOCHAT_MAX_UPLOAD_MB=5120 for 5 GB).
+// maxUploadBytes is the largest accepted upload, from server.max_upload_mb
+// (GOCHAT_MAX_UPLOAD_MB). Default 2 GB.
 var maxUploadBytes int64 = 2048 << 20
 
 type Message struct {
@@ -47,7 +46,14 @@ type Message struct {
 	FileToken  string    `json:"fileToken,omitempty"`
 	MsgID      string    `json:"msgId,omitempty"`
 	PeerOrigin string    `json:"peerOrigin,omitempty"`
+	To         string    `json:"to,omitempty"`      // DM recipient username
+	GroupID    int64     `json:"groupId,omitempty"` // group chat id
+	DBID       int64     `json:"id,omitempty"`      // row id (history paging)
 	Timestamp  time.Time `json:"timestamp"`
+
+	// recipients limits delivery to these (lower-cased) usernames. nil means
+	// the public lobby: everyone, including federation peers.
+	recipients map[string]bool
 }
 
 type Hub struct {
@@ -55,19 +61,85 @@ type Hub struct {
 	broadcast  chan Message
 	register   chan *Client
 	unregister chan *Client
+	ops        chan func() // run arbitrary work on the hub goroutine
 	filesMu    sync.RWMutex
 	files      map[string]string
 	history    []Message
+	store      *Store
 }
 
-func newHub() *Hub {
+func newHub(store *Store) *Hub {
 	return &Hub{
 		clients:    make(map[*Client]bool),
 		broadcast:  make(chan Message, 256),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
+		ops:        make(chan func(), 64),
 		files:      make(map[string]string),
 		history:    make([]Message, 0, maxHistory),
+		store:      store,
+	}
+}
+
+// do runs f on the hub goroutine and waits for it (safe access to h.clients).
+func (h *Hub) do(f func()) {
+	done := make(chan struct{})
+	h.ops <- func() { f(); close(done) }
+	<-done
+}
+
+func (h *Hub) onlineUsers() map[string]bool {
+	out := map[string]bool{}
+	h.do(func() {
+		for c := range h.clients {
+			if !c.isPeer {
+				out[strings.ToLower(c.username)] = true
+			}
+		}
+	})
+	return out
+}
+
+// notifyAdmins pushes a JSON event to every connected admin.
+func (h *Hub) notifyAdmins(v any) {
+	data, _ := json.Marshal(v)
+	h.ops <- func() {
+		for c := range h.clients {
+			if c.isAdmin {
+				select {
+				case c.send <- data:
+				default:
+				}
+			}
+		}
+	}
+}
+
+// groupSystem sends a system line to the online members of a group.
+func (h *Hub) groupSystem(groupID int64, text string) {
+	members, err := h.store.GroupMemberNames(groupID)
+	if err != nil {
+		return
+	}
+	h.broadcast <- Message{Type: MsgTypeSystem, Content: text, GroupID: groupID, Timestamp: time.Now(), recipients: members}
+}
+
+// kickUser closes every connection of a user (e.g. after an admin disables them).
+func (h *Hub) kickUser(username, reason string) {
+	data, _ := json.Marshal(map[string]string{"type": "kicked", "content": reason})
+	h.ops <- func() {
+		for c := range h.clients {
+			if !c.isPeer && strings.EqualFold(c.username, username) {
+				select {
+				case c.send <- data:
+				default:
+				}
+				go func(c *Client) {
+					time.Sleep(300 * time.Millisecond)
+					c.conn.Close()
+				}(c)
+			}
+		}
 	}
 }
 
@@ -90,6 +162,12 @@ func (h *Hub) run() {
 				delete(h.clients, client)
 				close(client.send)
 			}
+			if client.userID != 0 {
+				go func(c *Client) {
+					h.store.LogEvent(c.userID, c.username, "disconnect", "", c.ip)
+					h.store.TouchLastSeen(c.userID)
+				}(client)
+			}
 			if !client.isPeer {
 				h.fanout(Message{
 					Type:      MsgTypeSystem,
@@ -98,7 +176,14 @@ func (h *Hub) run() {
 				})
 			}
 
+		case f := <-h.ops:
+			f()
+
 		case msg := <-h.broadcast:
+			if msg.recipients != nil {
+				h.deliver(msg)
+				continue
+			}
 			if msg.Type != MsgTypeSystem {
 				h.history = append(h.history, msg)
 				if len(h.history) > maxHistory {
@@ -127,6 +212,26 @@ func (h *Hub) sendHistory(c *Client) {
 	select {
 	case c.send <- data:
 	default:
+	}
+}
+
+// deliver sends a private (DM / group) message only to its recipients.
+// Federation peers never receive these.
+func (h *Hub) deliver(msg Message) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	for c := range h.clients {
+		if c.isPeer || !msg.recipients[strings.ToLower(c.username)] {
+			continue
+		}
+		select {
+		case c.send <- data:
+		default:
+			close(c.send)
+			delete(h.clients, c)
+		}
 	}
 }
 
@@ -161,10 +266,12 @@ func generateToken() string {
 
 // ─── WebSocket client ─────────────────────────────────────────────────────────
 
+// CheckOrigin is left at gorilla's default (Origin host must equal the request
+// Host, or be absent as for the bridge). Now that the socket is authenticated by
+// a cookie, accepting any origin would let other sites hijack a user's session.
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
-	CheckOrigin:     func(r *http.Request) bool { return true },
 }
 
 type Client struct {
@@ -172,6 +279,9 @@ type Client struct {
 	conn     *websocket.Conn
 	send     chan []byte
 	username string
+	userID   int64
+	isAdmin  bool
+	ip       string
 	isLocal  bool // browser opened the page via localhost
 	isPeer   bool // trusted bridge connection; may set username + preserve MsgID
 }
@@ -209,7 +319,7 @@ func (c *Client) readPump() {
 		_, raw, err := c.conn.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				log.Printf("ws read: %v", err)
+				logger.Warn("ws read", "user", c.username, "err", err)
 			}
 			break
 		}
@@ -230,10 +340,19 @@ func (c *Client) readPump() {
 		if msg.MsgID == "" {
 			msg.MsgID = generateToken()
 		}
+		msg.DBID = 0
+		msg.recipients = nil
+		if c.isPeer {
+			// Federation only carries the public lobby.
+			msg.To, msg.GroupID = "", 0
+		}
 
 		switch msg.Type {
 		case MsgTypeText:
-			if strings.TrimSpace(msg.Content) != "" {
+			if strings.TrimSpace(msg.Content) == "" {
+				continue
+			}
+			if c.route(&msg) {
 				c.hub.broadcast <- msg
 			}
 
@@ -245,7 +364,9 @@ func (c *Client) readPump() {
 				c.sendSysMsg("File token not found — please re-share the file.")
 				continue
 			}
-			c.hub.broadcast <- msg
+			if c.route(&msg) {
+				c.hub.broadcast <- msg
+			}
 
 		case "server_file":
 			if !c.isLocal {
@@ -263,17 +384,65 @@ func (c *Client) readPump() {
 				continue
 			}
 			token := c.hub.saveFileToken(path)
-			c.hub.broadcast <- Message{
+			fm := Message{
 				Type:      MsgTypeFile,
 				Username:  c.username,
 				FileName:  filepath.Base(path),
 				FileSize:  info.Size(),
 				FileToken: token,
 				MsgID:     generateToken(),
+				To:        msg.To,
+				GroupID:   msg.GroupID,
 				Timestamp: time.Now(),
+			}
+			if c.route(&fm) {
+				c.hub.broadcast <- fm
 			}
 		}
 	}
+}
+
+// route validates and persists DM / group messages and sets their recipients.
+// Lobby messages pass through untouched. Returns false if the message must be
+// dropped (the client has already been told why).
+func (c *Client) route(msg *Message) bool {
+	store := c.hub.store
+	switch {
+	case msg.To != "" && msg.GroupID != 0:
+		c.sendSysMsg("A message cannot be both a DM and a group message.")
+		return false
+
+	case msg.To != "":
+		to, err := store.UserByName(msg.To)
+		if err != nil || to.Status != StatusApproved {
+			c.sendSysMsg("User " + msg.To + " not found.")
+			return false
+		}
+		msg.To = to.Username
+		if err := store.SaveDM(c.userID, to.ID, *msg); err != nil {
+			logger.Error("save dm", "from", c.username, "to", msg.To, "err", err)
+			c.sendSysMsg("Could not save message — not sent.")
+			return false
+		}
+		msg.recipients = map[string]bool{strings.ToLower(c.username): true, strings.ToLower(to.Username): true}
+
+	case msg.GroupID != 0:
+		if !store.IsMember(msg.GroupID, c.userID) {
+			c.sendSysMsg("You are not a member of that group.")
+			return false
+		}
+		if err := store.SaveGroupMessage(msg.GroupID, c.userID, *msg); err != nil {
+			logger.Error("save group message", "user", c.username, "group", msg.GroupID, "err", err)
+			c.sendSysMsg("Could not save message — not sent.")
+			return false
+		}
+		members, err := store.GroupMemberNames(msg.GroupID)
+		if err != nil {
+			return false
+		}
+		msg.recipients = members
+	}
+	return true
 }
 
 func (c *Client) writePump() {
@@ -339,18 +508,30 @@ func wsHandler(hub *Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// A valid peer_secret in the query promotes this connection to a trusted
 		// bridge. Set GOCHAT_PEER_SECRET on the server to enable federation.
-		peerSecret := os.Getenv("GOCHAT_PEER_SECRET")
-		isPeer := peerSecret != "" && r.URL.Query().Get("peer_secret") == peerSecret
+		isPeer := isPeerRequest(r)
 
+		// Browsers must be logged in; the username comes from the session,
+		// never from the query string. Bridges authenticate with the secret.
+		var user *User
 		username := strings.TrimSpace(r.URL.Query().Get("username"))
-		if username == "" {
-			username = "Anonymous"
+		if !isPeer {
+			c, err := r.Cookie(sessionCookie)
+			if err == nil {
+				user, err = hub.store.SessionUser(c.Value)
+			}
+			if err != nil {
+				http.Error(w, "login required", http.StatusUnauthorized)
+				return
+			}
+			username = user.Username
+		} else if username == "" {
+			username = "[bridge]"
 		}
 		local := isLocalOrigin(r)
 
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
-			log.Println("upgrade:", err)
+			logger.Warn("ws upgrade", "err", err)
 			return
 		}
 		client := &Client{
@@ -358,16 +539,25 @@ func wsHandler(hub *Hub) http.HandlerFunc {
 			conn:     conn,
 			send:     make(chan []byte, 512),
 			username: username,
+			ip:       clientIP(r),
 			isLocal:  local,
 			isPeer:   isPeer,
+		}
+		if user != nil {
+			client.userID = user.ID
+			client.isAdmin = user.IsAdmin
+			hub.store.LogEvent(user.ID, user.Username, "connect", "", client.ip)
+			hub.store.TouchLastSeen(user.ID)
 		}
 
 		// Browser clients need session_info to configure their UI.
 		// Bridge connections skip it.
 		if !isPeer {
 			if info, err := json.Marshal(map[string]any{
-				"type":    "session_info",
-				"isLocal": local,
+				"type":     "session_info",
+				"isLocal":  local,
+				"username": username,
+				"isAdmin":  client.isAdmin,
 			}); err == nil {
 				client.send <- info
 			}
@@ -459,7 +649,7 @@ func uploadErr(w http.ResponseWriter, err error) {
 		http.Error(w, fmt.Sprintf("file too large (max %d MB)", maxUploadBytes>>20), http.StatusRequestEntityTooLarge)
 		return
 	}
-	log.Printf("upload: %v", err)
+	logger.Error("upload", "err", err)
 	http.Error(w, "upload failed", http.StatusInternalServerError)
 }
 
@@ -506,37 +696,82 @@ func downloadHandler(hub *Hub) http.HandlerFunc {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 func main() {
-	var err error
-	if v := os.Getenv("GOCHAT_MAX_UPLOAD_MB"); v != "" {
-		mb, perr := strconv.ParseInt(v, 10, 64)
-		if perr != nil || mb <= 0 {
-			log.Fatalf("invalid GOCHAT_MAX_UPLOAD_MB %q", v)
-		}
-		maxUploadBytes = mb << 20
+	res, err := loadConfig()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
-	log.Printf("Max upload size: %d MB", maxUploadBytes>>20)
+
+	// Masking logger: configured secrets never reach the logs, and the many
+	// existing log.Printf calls in dependencies go through it as well.
+	lg := logger.New(logger.Options{
+		Level:   cfg.Log.Level,
+		Format:  cfg.Log.Format,
+		Secrets: []string{cfg.Federation.PeerSecret, cfg.Admin.Password},
+		// session cookie / bridge secret query parameter
+		SensitiveKeys: []string{sessionCookie, "peer_secret"},
+	})
+	logger.SetDefault(lg)
+	lg.RedirectStdLog()
+	logger.Info("config loaded", "file", res.File, "sources", res.Sources)
+
+	if cfg.Server.MaxUploadMB <= 0 {
+		fatal("server.max_upload_mb must be positive", "value", cfg.Server.MaxUploadMB)
+	}
+	maxUploadBytes = cfg.Server.MaxUploadMB << 20
+	logger.Info("max upload size", "mb", cfg.Server.MaxUploadMB)
 
 	uploadTmpDir = filepath.Join(os.TempDir(), "gochat-uploads")
 	if err = os.MkdirAll(uploadTmpDir, 0o755); err != nil {
-		log.Fatal("cannot create upload dir:", err)
+		fatal("cannot create upload dir", "dir", uploadTmpDir, "err", err)
 	}
-	log.Printf("Uploads stored in: %s", uploadTmpDir)
+	logger.Info("uploads directory", "dir", uploadTmpDir)
 
-	hub := newHub()
+	store, err := openStore(cfg.Database.Path)
+	if err != nil {
+		fatal("open database", "path", cfg.Database.Path, "err", err)
+	}
+	logger.Info("database ready", "path", cfg.Database.Path)
+	ensureAdmin(store)
+	go func() {
+		for range time.Tick(time.Hour) {
+			store.PurgeExpiredSessions()
+		}
+	}()
+
+	hub := newHub(store)
 	go hub.run()
+	api := &API{store: store, hub: hub}
 
 	mux := http.NewServeMux()
+	api.routes(mux)
 	mux.HandleFunc("/ws", wsHandler(hub))
-	mux.HandleFunc("/upload", uploadHandler(hub)) // single-request upload (used by the bridge)
+	// File endpoints need a logged-in user; the bridge passes the peer secret.
+	mux.HandleFunc("/upload", api.requireUser(uploadHandler(hub), true)) // single-request upload (used by the bridge)
 	chunks := newChunkStore()
-	mux.HandleFunc("/upload/init", chunks.initHandler)
-	mux.HandleFunc("/upload/chunk", chunks.chunkHandler)
-	mux.HandleFunc("/upload/status", chunks.statusHandler)
-	mux.HandleFunc("/upload/complete", chunks.completeHandler(hub))
-	mux.HandleFunc("/download", downloadHandler(hub))
-	mux.Handle("/", http.FileServer(http.Dir("./static")))
+	mux.HandleFunc("/upload/init", api.requireUser(chunks.initHandler, false))
+	mux.HandleFunc("/upload/chunk", api.requireUser(chunks.chunkHandler, false))
+	mux.HandleFunc("/upload/status", api.requireUser(chunks.statusHandler, false))
+	mux.HandleFunc("/upload/complete", api.requireUser(chunks.completeHandler(hub), false))
+	mux.HandleFunc("/download", api.requireUser(downloadHandler(hub), true))
+	mux.Handle("/", http.FileServer(http.Dir(cfg.Server.StaticDir)))
 
-	addr := ":8080"
-	log.Printf("GoChat running → http://localhost%s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	logger.Info("GoChat running", "addr", cfg.Server.Addr, "federation", cfg.Federation.PeerSecret != "")
+	if err := http.ListenAndServe(cfg.Server.Addr, accessLog(mux)); err != nil {
+		fatal("server stopped", "err", err)
+	}
+}
+
+// accessLog logs every request at debug level (GOCHAT_LOG_LEVEL=debug), which
+// helps confirm whether a device can reach the server at all.
+func accessLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger.Debug("request", "ip", clientIP(r), "method", r.Method, "path", r.URL.Path, "ua", r.UserAgent())
+		next.ServeHTTP(w, r)
+	})
+}
+
+func fatal(msg string, args ...any) {
+	logger.Error(msg, args...)
+	os.Exit(1)
 }

@@ -16,13 +16,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
+
+	logger "github.com/hamidabdul1994/go-logger"
 )
 
 const (
@@ -77,7 +78,7 @@ func (s *chunkStore) reapLoop() {
 				u.file.Close()
 				os.Remove(u.partPath)
 				delete(s.sessions, id)
-				log.Printf("upload %s (%s) expired after inactivity", id, u.fileName)
+				logger.Info("upload expired after inactivity", "upload", id, "file", u.fileName)
 			}
 			u.mu.Unlock()
 		}
@@ -185,7 +186,7 @@ func (s *chunkStore) chunkHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := u.file.WriteAt(buf, offset); err != nil {
-		log.Printf("upload %s chunk %d: %v", u.id, index, err)
+		logger.Error("upload chunk write", "upload", u.id, "chunk", index, "err", err)
 		http.Error(w, "write failed", http.StatusInternalServerError)
 		return
 	}
@@ -260,7 +261,7 @@ func (s *chunkStore) completeHandler(hub *Hub) http.HandlerFunc {
 		hub.files[token] = finalPath
 		hub.filesMu.Unlock()
 
-		log.Printf("upload %s complete: %s (%d bytes, %d chunks)", u.id, u.fileName, u.fileSize, u.totalChunks)
+		logger.Info("upload complete", "upload", u.id, "file", u.fileName, "bytes", u.fileSize, "chunks", u.totalChunks)
 		writeJSON(w, map[string]any{"token": token, "fileName": u.fileName, "fileSize": u.fileSize})
 	}
 }

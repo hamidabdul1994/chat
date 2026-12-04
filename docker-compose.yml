@@ -6,8 +6,11 @@ version: "3.9"
 # chat1: http://localhost:8080
 # chat2: http://localhost:8081
 #
-# Users on chat1 and chat2 see each other's messages and can download
-# each other's files through their own server.
+# Users on chat1 and chat2 see each other's lobby messages and can download
+# each other's files through their own server. DMs and groups stay local.
+#
+# First admin: set ADMIN_PASSWORD, or read the generated one from
+#   docker compose logs chat1
 
 services:
 
@@ -18,8 +21,10 @@ services:
       - "8080:8080"
     environment:
       GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
+      GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
       - "C:/:/c"
+      - chat1-data:/app/data
     restart: unless-stopped
 
   chat2:
@@ -29,8 +34,10 @@ services:
       - "8082:8080"
     environment:
       GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
+      GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
       - "C:/:/c"
+      - chat2-data:/app/data
     restart: unless-stopped
 
   bridge:
@@ -45,3 +52,7 @@ services:
       - chat1
       - chat2
     restart: unless-stopped
+
+volumes:
+  chat1-data:
+  chat2-data:

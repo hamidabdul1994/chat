@@ -1,0 +1,17 @@
+# GoChat configuration. Use with:  ./chat -config config.yaml   (or CONFIG_FILE=config.yaml)
+# Every key can also be set by env var (shown) or flag; env/flags override this file.
+server:
+  addr: ":8080"            # GOCHAT_ADDR
+  static_dir: ./static     # GOCHAT_STATIC_DIR
+  max_upload_mb: 2048      # GOCHAT_MAX_UPLOAD_MB
+  trust_proxy: false       # GOCHAT_TRUST_PROXY — set true behind nginx/caddy
+database:
+  path: data/gochat.db     # GOCHAT_DB
+admin:
+  user: admin              # GOCHAT_ADMIN_USER   (only used when the DB has no admin yet)
+  # password: ...          # GOCHAT_ADMIN_PASSWORD — prefer the env var; random if unset
+federation:
+  # peer_secret: ...       # GOCHAT_PEER_SECRET — prefer the env var
+log:
+  level: info              # GOCHAT_LOG_LEVEL
+  format: text             # GOCHAT_LOG_FORMAT (text | json)

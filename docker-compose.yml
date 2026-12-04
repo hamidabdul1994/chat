@@ -1,0 +1,47 @@
+version: "3.9"
+
+# Two independent GoChat servers + one bridge that federates them.
+#
+# Run:   PEER_SECRET=changeme docker compose up -d
+# chat1: http://localhost:8080
+# chat2: http://localhost:8081
+#
+# Users on chat1 and chat2 see each other's messages and can download
+# each other's files through their own server.
+
+services:
+
+  chat1:
+    build: .
+    image: gochat
+    ports:
+      - "8080:8080"
+    environment:
+      GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
+    volumes:
+      - "C:/:/c"
+    restart: unless-stopped
+
+  chat2:
+    build: .
+    image: gochat
+    ports:
+      - "8082:8080"
+    environment:
+      GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
+    volumes:
+      - "C:/:/c"
+    restart: unless-stopped
+
+  bridge:
+    build:
+      context: .
+      dockerfile: bridge/Dockerfile
+    environment:
+      GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
+      # Use Docker service names as hostnames; port is the container port (8080).
+      GOCHAT_PEERS: "ws://chat1:8080/ws,ws://chat2:8080/ws"
+    depends_on:
+      - chat1
+      - chat2
+    restart: unless-stopped

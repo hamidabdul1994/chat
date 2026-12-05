@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1a24" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>GoChat</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -174,8 +178,79 @@
     }
     #menu button:hover { background: var(--accent-soft); color: var(--accent); }
 
+    /* hamburger (mobile only) */
+    #nav-btn {
+      display: none; position: relative;
+      background: none; border: none; color: var(--text);
+      font-size: 1.35rem; line-height: 1; padding: 6px 8px; margin-left: -8px; cursor: pointer;
+    }
+    #nav-badge {
+      position: absolute; top: 0; right: 0; background: var(--accent); color: #fff;
+      border-radius: 10px; font-size: .6rem; font-weight: 700; padding: 1px 5px; display: none;
+    }
+    #nav-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 90;
+    }
+
     @media (max-width: 720px) {
-      #sidebar { width: 190px; }
+      /* sidebar becomes a slide-in drawer */
+      #nav-btn { display: block; }
+      #sidebar {
+        position: fixed; top: 0; bottom: 0; left: 0; z-index: 95;
+        width: min(82vw, 300px);
+        padding-top: calc(12px + env(safe-area-inset-top));
+        padding-bottom: calc(12px + env(safe-area-inset-bottom));
+        transform: translateX(-100%); transition: transform .22s ease;
+        box-shadow: 0 0 40px rgba(0,0,0,.5);
+      }
+      body.nav-open #sidebar { transform: none; }
+      body.nav-open #nav-backdrop { display: block; }
+
+      /* bigger touch targets */
+      .conv { padding: 12px 12px; font-size: 1rem; }
+      .side-h button { font-size: 1.25rem; padding: 4px 10px; }
+
+      header { padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); }
+      .brand h2 { font-size: 1rem; }
+      #user-badge { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; }
+      #admin-btn .lbl { display: none; }
+      .btn.small { padding: 8px 12px; font-size: .85rem; }
+
+      #conv-header { padding: 8px 12px; flex-wrap: wrap; row-gap: 2px; }
+      #conv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+      #conv-sub { order: 3; flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      #messages { padding: 12px 10px; }
+      .msg { max-width: 92%; gap: 6px; }
+      .avatar { width: 28px; height: 28px; font-size: .7rem; }
+      .bubble { padding: 8px 11px; }
+      .file-card { gap: 10px; padding: 10px 12px; width: min(68vw, 300px); }
+      .file-meta { flex: 1; min-width: 0; }
+      .file-meta .fn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .dl-btn { padding: 6px 10px; }
+
+      #input-area { padding: 8px 10px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+      #send-btn { padding: 0 14px; }
+      #path-panel { flex-wrap: wrap; }
+      #path-label { flex-basis: 100%; }
+      #scroll-btn { bottom: calc(80px + env(safe-area-inset-bottom)); right: 14px; }
+
+      /* 16px inputs stop iOS Safari zooming in on focus */
+      .field, #msg-input, #server-path-input { font-size: 16px; }
+
+      /* modals become full-screen sheets */
+      .modal .panel, .modal .panel.narrow {
+        width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: none;
+      }
+      .panel-h { flex-wrap: wrap; padding: 12px 14px; padding-top: calc(12px + env(safe-area-inset-top)); }
+      .panel-h .tabs { order: 3; flex-basis: 100%; overflow-x: auto; }
+      .panel-h .tabs button { white-space: nowrap; }
+      .panel-b { padding: 12px 14px; overflow-x: auto; flex: 1; }
+      .filters { flex-wrap: wrap; }
+      .stat { min-width: calc(50% - 6px); }
+      table.grid { min-width: 520px; }
+
+      .card { padding: 28px 20px; }
     }
 
     /* ── Header ────────────────────────────────────────────────────── */
@@ -433,12 +508,13 @@
 <!-- Header -->
 <header>
   <div class="brand">
+    <button id="nav-btn" title="Conversations" aria-label="Open conversations">☰<span id="nav-badge"></span></button>
     <span>💬</span>
     <h2>GoChat</h2>
     <span id="status-dot" title="Disconnected"></span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;position:relative">
-    <button class="btn ghost small" id="admin-btn" style="display:none">🛡 Admin<span id="admin-count"></span></button>
+    <button class="btn ghost small" id="admin-btn" style="display:none">🛡<span class="lbl"> Admin</span><span id="admin-count"></span></button>
     <span id="user-badge"></span>
     <button class="btn ghost small" id="menu-btn" style="display:none">⚙</button>
     <div id="menu">
@@ -456,6 +532,7 @@
 </div>
 
 <div id="app">
+  <div id="nav-backdrop"></div>
   <nav id="sidebar">
     <button class="conv active" data-key="lobby"><span>🌐</span><span class="name">Lobby</span></button>
     <div class="side-h">Groups <button id="groups-btn" title="Browse / create groups">＋</button></div>
@@ -828,7 +905,22 @@ function renderSidebar() {
     conv('dm:' + name.toLowerCase(), { kind: 'dm', peer: name, title: name });
     dl.appendChild(convButton('dm:' + name.toLowerCase(), `<span class="dot${u && u.online ? ' on' : ''}"></span>`, name));
   });
+
+  // total unread on the mobile ☰ button
+  let total = 0;
+  convs.forEach(c => { total += c.unread || 0; });
+  const nb = $('nav-badge');
+  nb.textContent = total > 99 ? '99+' : total;
+  nb.style.display = total ? 'block' : 'none';
 }
+
+// ── Mobile drawer ─────────────────────────────────────────────────────────────
+function isMobile() { return window.matchMedia('(max-width: 720px)').matches; }
+function isTouch()  { return window.matchMedia('(pointer: coarse)').matches; }
+function setNav(open) { document.body.classList.toggle('nav-open', open); }
+$('nav-btn').addEventListener('click', e => { e.stopPropagation(); setNav(!document.body.classList.contains('nav-open')); });
+$('nav-backdrop').addEventListener('click', () => setNav(false));
+if (isMobile()) msgInput.placeholder = 'Message…';
 
 function openConv(key) {
   activeKey = key;
@@ -839,11 +931,14 @@ function openConv(key) {
   if (c.kind === 'lobby') { title.textContent = '🌐 Lobby'; sub.textContent = 'Everyone on this server (and federated servers)'; }
   if (c.kind === 'group') { title.textContent = '# ' + c.title; sub.textContent = 'Group · saved to the database'; }
   if (c.kind === 'dm')    { title.textContent = '💬 ' + c.title; sub.textContent = 'Direct message · private, stored compressed'; }
-  msgInput.placeholder = c.kind === 'dm' ? `Message ${c.title}…` : 'Type a message… (Enter to send, Shift+Enter for newline)';
+  msgInput.placeholder = c.kind === 'dm' ? `Message ${c.title}…`
+    : isMobile() ? 'Message…' : 'Type a message… (Enter to send, Shift+Enter for newline)';
   renderSidebar();
   renderActive();
   if (!c.loaded) loadHistory(c);
-  msgInput.focus();
+  setNav(false);
+  // on phones, focusing pops the keyboard over the chat — let the user tap instead
+  if (!isTouch()) msgInput.focus();
 }
 
 $('sidebar').querySelector('[data-key="lobby"]').onclick = () => openConv('lobby');
@@ -954,7 +1049,8 @@ function sendText() {
 
 sendBtn.addEventListener('click', sendText);
 msgInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
+  // on touch keyboards Enter inserts a newline; the Send button sends
+  if (e.key === 'Enter' && !e.shiftKey && !isTouch() && !e.isComposing) { e.preventDefault(); sendText(); }
 });
 
 // ── File upload ───────────────────────────────────────────────────────────────
@@ -1259,7 +1355,7 @@ document.querySelectorAll('.modal').forEach(m => {
   m.addEventListener('click', e => { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('visible'); });
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') document.querySelectorAll('.modal.visible').forEach(m => m.classList.remove('visible'));
+  if (e.key === 'Escape') { document.querySelectorAll('.modal.visible').forEach(m => m.classList.remove('visible')); setNav(false); }
 });
 
 // ── Groups browser ────────────────────────────────────────────────────────────

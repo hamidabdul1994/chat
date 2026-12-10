@@ -266,12 +266,49 @@ func generateToken() string {
 
 // ─── WebSocket client ─────────────────────────────────────────────────────────
 
-// CheckOrigin is left at gorilla's default (Origin host must equal the request
-// Host, or be absent as for the bridge). Now that the socket is authenticated by
-// a cookie, accepting any origin would let other sites hijack a user's session.
+// The socket is authenticated by a cookie, so accepting any origin would let
+// other sites hijack a user's session. checkOrigin allows only:
+//   - no Origin header (the bridge, non-browser clients)
+//   - Origin host == Host header (direct access)
+//   - Origin host == X-Forwarded-Host, when server.trust_proxy is on
+//     (nginx/Caddy that rewrite Host to the upstream address)
+//   - anything listed in server.allowed_origins
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
+	CheckOrigin:     checkOrigin,
+}
+
+func checkOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		logger.Warn("ws origin rejected: unparsable Origin", "origin", origin)
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	if cfg.Server.TrustProxy {
+		if fh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); fh != "" && strings.EqualFold(u.Host, fh) {
+			return true
+		}
+	}
+	for a := range strings.SplitSeq(cfg.Server.AllowedOrigins, ",") {
+		a = strings.TrimSpace(a)
+		if a == "" {
+			continue
+		}
+		if strings.EqualFold(a, origin) || strings.EqualFold(a, u.Host) {
+			return true
+		}
+	}
+	logger.Warn("ws origin rejected (behind a proxy? pass Host through, or set GOCHAT_TRUST_PROXY / GOCHAT_ALLOWED_ORIGINS)",
+		"origin", origin, "host", r.Host, "x_forwarded_host", r.Header.Get("X-Forwarded-Host"))
+	return false
 }
 
 type Client struct {

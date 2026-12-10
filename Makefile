@@ -7,8 +7,12 @@ BRIDGE_BIN := bridge/gochat-bridge
 
 # Docker volume mounts so server-path sharing works inside the container.
 #   Windows (Docker Desktop) : -v C:/:/c  (add -v D:/:/d etc. as needed)
-#   Linux / Mac              : leave empty or mount specific directories
+#   Linux / Mac              : home folder, read-only, at the same path
+ifeq ($(OS),Windows_NT)
 VOLUMES ?= -v C:/:/c
+else
+VOLUMES ?= -v $(HOME):$(HOME):ro
+endif
 
 # Shared secret for peer federation. Override per-environment.
 PEER_SECRET ?= changeme

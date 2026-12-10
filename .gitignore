@@ -2,3 +2,4 @@ data/
 chat
 bridge/gochat-bridge
 android/build/
+.env

@@ -1,16 +1,25 @@
-version: "3.9"
-
 # Two independent GoChat servers + one bridge that federates them.
 #
 # Run:   PEER_SECRET=changeme docker compose up -d
-# chat1: http://localhost:8080
-# chat2: http://localhost:8081
+#
+# chat1 always starts. chat2 and the bridge start only when the "chat2" profile
+# is on: COMPOSE_PROFILES=chat2 in .env (or: docker compose --profile chat2 up -d).
+# chat1: http://localhost:8080   (change with CHAT1_PORT=...)
+# chat2: http://localhost:8082   (change with CHAT2_PORT=...)
 #
 # Users on chat1 and chat2 see each other's lobby messages and can download
 # each other's files through their own server. DMs and groups stay local.
 #
 # First admin: set ADMIN_PASSWORD, or read the generated one from
 #   docker compose logs chat1
+#
+# "Share Path" reads files from the host through a bind mount:
+#   Default:  /home/adam, mounted read-only at the same path, so
+#             /home/adam/report.pdf works as typed.
+#   Other folder: HOST_SHARE_SRC=/Users/you docker compose up -d
+#   Windows:  put these in a .env file next to this one:
+#                            HOST_SHARE_SRC=C:/
+#                            HOST_SHARE_DST=/c
 
 services:
 
@@ -18,29 +27,31 @@ services:
     build: .
     image: gochat
     ports:
-      - "8080:8080"
+      - "${CHAT1_PORT:-8080}:8080"
     environment:
       GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
-      - "C:/:/c"
+      - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat1-data:/app/data
     restart: unless-stopped
 
   chat2:
+    profiles: ["chat2"]   # starts only when COMPOSE_PROFILES includes chat2
     build: .
     image: gochat
     ports:
-      - "8082:8080"
+      - "${CHAT2_PORT:-8082}:8080"
     environment:
       GOCHAT_PEER_SECRET: "${PEER_SECRET:-changeme}"
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
-      - "C:/:/c"
+      - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat2-data:/app/data
     restart: unless-stopped
 
   bridge:
+    profiles: ["chat2"]   # federates chat1 <-> chat2, so only needed with chat2
     build:
       context: .
       dockerfile: bridge/Dockerfile

@@ -543,11 +543,12 @@ func ensureAdmin(s *Store) {
 		fatal("create admin", "user", name, "err", err)
 	}
 	s.LogEvent(u.ID, u.Username, "admin_created", "bootstrap", "")
+	source := "from admin.password / GOCHAT_ADMIN_PASSWORD"
 	if generated {
-		// Printed straight to the terminal, once, so the password is not kept
-		// by the structured log pipeline.
-		fmt.Fprintf(os.Stderr, "\n  Admin account created:  %s / %s\n  Log in and change it under ⚙ → Change password.\n\n", name, pw)
-	} else {
-		logger.Info("admin account created from config", "user", name)
+		source = "randomly generated"
 	}
+	// Printed to stdout, once, outside the structured logger so the password is
+	// not kept by a log pipeline. Only the bcrypt hash is stored, so this is the
+	// only time it can be shown.
+	fmt.Fprintf(os.Stdout, "\n  Admin account created (%s)\n    user:     %s\n    password: %s\n  Log in and change it under ⚙ → Change password.\n\n", source, name, pw)
 }

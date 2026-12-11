@@ -25,6 +25,7 @@ const (
 	MsgTypeText   = "text"
 	MsgTypeFile   = "file"
 	MsgTypeSystem = "system"
+	MsgTypeCall   = "call" // WebRTC call signalling, relayed between two DM users
 
 	writeWait  = 10 * time.Second
 	pongWait   = 60 * time.Second
@@ -50,6 +51,12 @@ type Message struct {
 	GroupID    int64     `json:"groupId,omitempty"` // group chat id
 	DBID       int64     `json:"id,omitempty"`      // row id (history paging)
 	Timestamp  time.Time `json:"timestamp"`
+
+	// Video call signalling (type "call"); never stored or federated.
+	Call   string          `json:"call,omitempty"`   // invite|accept|reject|busy|offer|answer|ice|state|end|unavailable
+	CallID string          `json:"callId,omitempty"` // chosen by the caller
+	Data   json.RawMessage `json:"data,omitempty"`   // SDP or ICE candidate
+	ConnID string          `json:"connId,omitempty"` // sending connection, set by the server
 
 	// recipients limits delivery to these (lower-cased) usernames. nil means
 	// the public lobby: everyone, including federation peers.
@@ -321,6 +328,7 @@ type Client struct {
 	ip       string
 	isLocal  bool // browser opened the page via localhost
 	isPeer   bool // trusted bridge connection; may set username + preserve MsgID
+	connID   string // identifies this connection, so a user's other tabs/devices can tell calls apart
 }
 
 // isLocalOrigin checks the browser Origin header rather than the TCP address
@@ -405,6 +413,9 @@ func (c *Client) readPump() {
 				c.hub.broadcast <- msg
 			}
 
+		case MsgTypeCall:
+			c.relayCall(msg)
+
 		case "server_file":
 			if !c.isLocal {
 				c.sendSysMsg("Server path sharing is only available when connected via localhost.")
@@ -437,6 +448,47 @@ func (c *Client) readPump() {
 			}
 		}
 	}
+}
+
+// callActions are the signalling steps a browser may send.
+var callActions = map[string]bool{
+	"invite": true, "accept": true, "reject": true, "busy": true,
+	"offer": true, "answer": true, "ice": true, "end": true, "state": true,
+}
+
+// relayCall forwards WebRTC signalling to the other user of a DM, and to the
+// sender's own other connections (so a second device stops ringing when the
+// call is answered on the first). Media itself goes peer-to-peer; the server
+// only sees setup messages, which are never stored or federated.
+func (c *Client) relayCall(msg Message) {
+	if c.isPeer || c.userID == 0 || !callActions[msg.Call] || msg.CallID == "" || len(msg.CallID) > 64 {
+		return
+	}
+	if msg.To == "" || strings.EqualFold(msg.To, c.username) {
+		return
+	}
+	to, err := c.hub.store.UserByName(msg.To)
+	if err != nil || to.Status != StatusApproved {
+		c.sendSysMsg("User " + msg.To + " not found.")
+		return
+	}
+	if msg.Call == "invite" && !c.hub.onlineUsers()[strings.ToLower(to.Username)] {
+		reply, _ := json.Marshal(Message{Type: MsgTypeCall, Call: "unavailable", CallID: msg.CallID,
+			Username: to.Username, To: c.username, Timestamp: time.Now()})
+		select {
+		case c.send <- reply:
+		default:
+		}
+		return
+	}
+	msg.To = to.Username
+	msg.Content, msg.FileName, msg.FileToken, msg.FileSize, msg.GroupID = "", "", "", 0, 0
+	msg.ConnID = c.connID
+	msg.recipients = map[string]bool{strings.ToLower(c.username): true, strings.ToLower(to.Username): true}
+	if msg.Call == "invite" || msg.Call == "end" {
+		logger.Info("call", "action", msg.Call, "from", c.username, "to", to.Username, "callId", msg.CallID)
+	}
+	c.hub.broadcast <- msg
 }
 
 // route validates and persists DM / group messages and sets their recipients.
@@ -579,6 +631,7 @@ func wsHandler(hub *Hub) http.HandlerFunc {
 			ip:       clientIP(r),
 			isLocal:  local,
 			isPeer:   isPeer,
+			connID:   generateToken()[:12],
 		}
 		if user != nil {
 			client.userID = user.ID
@@ -595,6 +648,7 @@ func wsHandler(hub *Hub) http.HandlerFunc {
 				"isLocal":  local,
 				"username": username,
 				"isAdmin":  client.isAdmin,
+				"connId":   client.connID,
 			}); err == nil {
 				client.send <- info
 			}

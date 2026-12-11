@@ -19,6 +19,7 @@ import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -44,11 +45,13 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_URL = "http://192.168.1.35:8081";
     private static final int REQ_FILE = 1;
     private static final int REQ_STORAGE = 2;
+    private static final int REQ_MEDIA = 3;
 
     private WebView web;
     private ProgressBar progress;
     private ValueCallback<Uri[]> fileCallback;
     private PendingDownload pendingDownload;
+    private PermissionRequest pendingMedia; // web page asking for camera/mic (video calls)
     private boolean errorShown;
 
     private static class PendingDownload {
@@ -138,6 +141,17 @@ public class MainActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            // Video calls: the page asks for camera/microphone through getUserMedia.
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> handleMediaRequest(request));
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingMedia == request) pendingMedia = null;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
@@ -173,6 +187,35 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Grants the page's camera/mic request, asking Android for the permissions first if needed. */
+    private void handleMediaRequest(PermissionRequest request) {
+        // Only our own server may use the camera.
+        Uri origin = request.getOrigin();
+        Uri base = Uri.parse(serverUrlOr(DEFAULT_URL));
+        if (origin == null || origin.getHost() == null || !origin.getHost().equalsIgnoreCase(base.getHost())) {
+            request.deny();
+            return;
+        }
+        java.util.List<String> needed = new java.util.ArrayList<>();
+        for (String r : request.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.CAMERA);
+            }
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.RECORD_AUDIO);
+            }
+        }
+        if (needed.isEmpty()) {
+            request.grant(request.getResources());
+            return;
+        }
+        if (pendingMedia != null) pendingMedia.deny();
+        pendingMedia = request;
+        requestPermissions(needed.toArray(new String[0]), REQ_MEDIA);
+    }
+
     private void startDownload(PendingDownload d) {
         try {
             String name = URLUtil.guessFileName(d.url, d.contentDisposition, d.mimeType);
@@ -196,6 +239,23 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == REQ_MEDIA && pendingMedia != null) {
+            // Grant whatever Android allowed; the page falls back to voice-only without a camera.
+            java.util.List<String> granted = new java.util.ArrayList<>();
+            for (String r : pendingMedia.getResources()) {
+                String perm = PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) ? Manifest.permission.CAMERA
+                        : PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) ? Manifest.permission.RECORD_AUDIO : null;
+                if (perm != null && checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) granted.add(r);
+            }
+            if (granted.isEmpty()) {
+                pendingMedia.deny();
+                toast("Camera/microphone permission is needed for video calls");
+            } else {
+                pendingMedia.grant(granted.toArray(new String[0]));
+            }
+            pendingMedia = null;
+            return;
+        }
         if (code == REQ_STORAGE && pendingDownload != null) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 startDownload(pendingDownload);

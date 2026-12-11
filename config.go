@@ -39,6 +39,15 @@ type Config struct {
 		PeerSecret string `config:"peer_secret" env:"GOCHAT_PEER_SECRET" usage:"shared secret for bridges; empty disables federation"`
 	} `config:"federation"`
 
+	// WebRTC video calls. STUN lets browsers find their public address; a TURN
+	// server relays media when both sides are behind strict NAT / mobile data.
+	RTC struct {
+		StunURLs     string `config:"stun_urls" env:"GOCHAT_STUN_URLS" default:"stun:stun.l.google.com:19302" usage:"STUN servers for video calls, comma-separated"`
+		TurnURLs     string `config:"turn_urls" env:"GOCHAT_TURN_URLS" usage:"TURN servers for video calls, comma-separated (e.g. turn:turn.example.com:3478)"`
+		TurnUsername string `config:"turn_username" env:"GOCHAT_TURN_USERNAME" usage:"TURN username"`
+		TurnPassword string `config:"turn_password" env:"GOCHAT_TURN_PASSWORD" usage:"TURN password"`
+	} `config:"rtc"`
+
 	Log struct {
 		Level  string `config:"level" env:"GOCHAT_LOG_LEVEL" flag:"log-level" default:"info" usage:"debug | info | warn | error"`
 		Format string `config:"format" env:"GOCHAT_LOG_FORMAT" flag:"log-format" default:"text" usage:"text | json"`

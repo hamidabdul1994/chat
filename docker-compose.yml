@@ -33,6 +33,10 @@ services:
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       GOCHAT_TRUST_PROXY: "${TRUST_PROXY:-false}"
       GOCHAT_ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
+      GOCHAT_STUN_URLS: "${STUN_URLS:-stun:stun.l.google.com:19302}"
+      GOCHAT_TURN_URLS: "${TURN_URLS:-}"
+      GOCHAT_TURN_USERNAME: "${TURN_USERNAME:-}"
+      GOCHAT_TURN_PASSWORD: "${TURN_PASSWORD:-}"
     volumes:
       - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat1-data:/app/data
@@ -49,6 +53,10 @@ services:
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       GOCHAT_TRUST_PROXY: "${TRUST_PROXY:-false}"
       GOCHAT_ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
+      GOCHAT_STUN_URLS: "${STUN_URLS:-stun:stun.l.google.com:19302}"
+      GOCHAT_TURN_URLS: "${TURN_URLS:-}"
+      GOCHAT_TURN_USERNAME: "${TURN_USERNAME:-}"
+      GOCHAT_TURN_PASSWORD: "${TURN_PASSWORD:-}"
     volumes:
       - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat2-data:/app/data

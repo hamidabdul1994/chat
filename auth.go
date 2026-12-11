@@ -14,6 +14,7 @@ package main
 //	POST /api/groups              {name}
 //	POST /api/groups/join?id=     POST /api/groups/leave?id=
 //	GET  /api/groups/history?id=&before=ID
+//	GET  /api/rtc/config                                ICE servers for video calls
 //
 //	Admin only:
 //	GET  /api/admin/users?status=pending
@@ -151,6 +152,7 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/groups/join", method("POST", a.requireUser(a.joinGroup, false)))
 	mux.HandleFunc("/api/groups/leave", method("POST", a.requireUser(a.leaveGroup, false)))
 	mux.HandleFunc("/api/groups/history", a.requireUser(a.groupHistory, false))
+	mux.HandleFunc("/api/rtc/config", a.requireUser(a.rtcConfig, false))
 
 	mux.HandleFunc("/api/admin/users", a.requireAdmin(a.adminUsers))
 	mux.HandleFunc("/api/admin/users/status", method("POST", a.requireAdmin(a.adminSetStatus)))
@@ -551,4 +553,33 @@ func ensureAdmin(s *Store) {
 	// not kept by a log pipeline. Only the bcrypt hash is stored, so this is the
 	// only time it can be shown.
 	fmt.Fprintf(os.Stdout, "\n  Admin account created (%s)\n    user:     %s\n    password: %s\n  Log in and change it under ⚙ → Change password.\n\n", source, name, pw)
+}
+
+// ─── Video calls ──────────────────────────────────────────────────────────────
+
+func splitList(s string) []string {
+	var out []string
+	for v := range strings.SplitSeq(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// rtcConfig returns the ICE servers the browser passes to RTCPeerConnection.
+func (a *API) rtcConfig(w http.ResponseWriter, r *http.Request) {
+	type iceServer struct {
+		URLs       []string `json:"urls"`
+		Username   string   `json:"username,omitempty"`
+		Credential string   `json:"credential,omitempty"`
+	}
+	servers := []iceServer{}
+	if stun := splitList(cfg.RTC.StunURLs); len(stun) > 0 {
+		servers = append(servers, iceServer{URLs: stun})
+	}
+	if turn := splitList(cfg.RTC.TurnURLs); len(turn) > 0 {
+		servers = append(servers, iceServer{URLs: turn, Username: cfg.RTC.TurnUsername, Credential: cfg.RTC.TurnPassword})
+	}
+	writeJSON(w, map[string]any{"iceServers": servers})
 }

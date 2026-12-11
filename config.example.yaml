@@ -12,6 +12,11 @@ admin:
   # password: ...          # GOCHAT_ADMIN_PASSWORD — prefer the env var; random if unset
 federation:
   # peer_secret: ...       # GOCHAT_PEER_SECRET — prefer the env var
+rtc:                       # video calls
+  stun_urls: stun:stun.l.google.com:19302   # GOCHAT_STUN_URLS
+  # turn_urls: turn:turn.example.com:3478   # GOCHAT_TURN_URLS — needed on mobile data / strict NAT
+  # turn_username: ...                      # GOCHAT_TURN_USERNAME
+  # turn_password: ...                      # GOCHAT_TURN_PASSWORD — prefer the env var
 log:
   level: info              # GOCHAT_LOG_LEVEL
   format: text             # GOCHAT_LOG_FORMAT (text | json)

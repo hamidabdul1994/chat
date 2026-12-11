@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>GoChat</title>
+  <link rel="stylesheet" href="/call.css" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -545,6 +546,8 @@
     <div id="conv-header">
       <span id="conv-title">🌐 Lobby</span>
       <span id="conv-sub">Everyone on this server (and federated servers)</span>
+      <button class="btn ghost small" id="voice-call-btn" style="display:none" title="Voice call">📞</button>
+      <button class="btn ghost small" id="call-btn" style="display:none" title="Video call">📹</button>
       <button class="btn ghost small" id="leave-group-btn" style="display:none">Leave group</button>
     </div>
 
@@ -928,6 +931,8 @@ function openConv(key) {
   c.unread = 0;
   const title = $('conv-title'), sub = $('conv-sub');
   $('leave-group-btn').style.display = c.kind === 'group' ? '' : 'none';
+  $('call-btn').style.display = c.kind === 'dm' ? '' : 'none';
+  $('voice-call-btn').style.display = c.kind === 'dm' ? '' : 'none';
   if (c.kind === 'lobby') { title.textContent = '🌐 Lobby'; sub.textContent = 'Everyone on this server (and federated servers)'; }
   if (c.kind === 'group') { title.textContent = '# ' + c.title; sub.textContent = 'Group · saved to the database'; }
   if (c.kind === 'dm')    { title.textContent = '💬 ' + c.title; sub.textContent = 'Direct message · private, stored compressed'; }
@@ -942,6 +947,14 @@ function openConv(key) {
 }
 
 $('sidebar').querySelector('[data-key="lobby"]').onclick = () => openConv('lobby');
+$('call-btn').onclick = () => {
+  const c = convs.get(activeKey);
+  if (c && c.kind === 'dm') window.gochatCall.start(c.peer, 'video');
+};
+$('voice-call-btn').onclick = () => {
+  const c = convs.get(activeKey);
+  if (c && c.kind === 'dm') window.gochatCall.start(c.peer, 'voice');
+};
 $('users-refresh').onclick = () => refreshLists();
 
 async function refreshLists() {
@@ -999,7 +1012,12 @@ function connect() {
       let parsed;
       try { parsed = JSON.parse(line); } catch { return; }
 
+      if (parsed.type === 'call') {
+        window.gochatCall.onSignal(parsed);
+        return;
+      }
       if (parsed.type === 'session_info') {
+        window.gochatCall.setConnId(parsed.connId);
         clientIsLocal = parsed.isLocal;
         pathPanel.classList.toggle('visible', clientIsLocal);
         if (clientIsLocal) { serverPathInput.disabled = false; sharePathBtn.disabled = false; }
@@ -1293,6 +1311,7 @@ $('auth-form').addEventListener('submit', async e => {
 });
 
 function showAuth(message) {
+  window.gochatCall?.hangUp();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   clearTimeout(reconnectTimer);
   me = null;
@@ -1547,5 +1566,6 @@ async function renderAdmin() {
 })();
 setInterval(() => { if (me) refreshLists(); }, 30000);
 </script>
+<script src="/call.js"></script>
 </body>
 </html>

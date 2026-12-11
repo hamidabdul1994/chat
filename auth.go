@@ -554,32 +554,3 @@ func ensureAdmin(s *Store) {
 	// only time it can be shown.
 	fmt.Fprintf(os.Stdout, "\n  Admin account created (%s)\n    user:     %s\n    password: %s\n  Log in and change it under ⚙ → Change password.\n\n", source, name, pw)
 }
-
-// ─── Video calls ──────────────────────────────────────────────────────────────
-
-func splitList(s string) []string {
-	var out []string
-	for v := range strings.SplitSeq(s, ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-// rtcConfig returns the ICE servers the browser passes to RTCPeerConnection.
-func (a *API) rtcConfig(w http.ResponseWriter, r *http.Request) {
-	type iceServer struct {
-		URLs       []string `json:"urls"`
-		Username   string   `json:"username,omitempty"`
-		Credential string   `json:"credential,omitempty"`
-	}
-	servers := []iceServer{}
-	if stun := splitList(cfg.RTC.StunURLs); len(stun) > 0 {
-		servers = append(servers, iceServer{URLs: stun})
-	}
-	if turn := splitList(cfg.RTC.TurnURLs); len(turn) > 0 {
-		servers = append(servers, iceServer{URLs: turn, Username: cfg.RTC.TurnUsername, Credential: cfg.RTC.TurnPassword})
-	}
-	writeJSON(w, map[string]any{"iceServers": servers})
-}

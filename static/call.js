@@ -28,7 +28,7 @@
   const DISCONNECT_GRACE_MS = 12000;
 
   let myConnId = '';
-  let iceConfig = null; // cached /api/rtc/config
+  let iceConfig = null; // /api/rtc/config for the current call (TURN credentials expire, so refetched per call)
 
   const call = {
     state: 'idle',       // idle | outgoing | incoming | connecting | active
@@ -144,11 +144,11 @@
   }
   const insecureMsg = 'Calls need a secure connection: open GoChat over https:// (or http://localhost).';
 
-  async function getIceConfig() {
+  function getIceConfig() {
     if (!iceConfig) {
-      try { iceConfig = await api('/api/rtc/config'); } catch { iceConfig = { iceServers: [] }; }
+      iceConfig = api('/api/rtc/config').catch(() => ({ iceServers: [] }));
     }
-    return iceConfig;
+    return iceConfig; // a promise, shared by everyone waiting on it
   }
 
   async function openMic() {
@@ -364,6 +364,7 @@
     clearTimeout(call.discTimer);
     clearInterval(call.clock);
     if (call.pc) { try { call.pc.close(); } catch {} }
+    iceConfig = null;
     stopLocal();
     remoteVideo.srcObject = null;
     localVideo.srcObject = null;

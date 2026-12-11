@@ -39,13 +39,17 @@ type Config struct {
 		PeerSecret string `config:"peer_secret" env:"GOCHAT_PEER_SECRET" usage:"shared secret for bridges; empty disables federation"`
 	} `config:"federation"`
 
-	// WebRTC video calls. STUN lets browsers find their public address; a TURN
-	// server relays media when both sides are behind strict NAT / mobile data.
+	// WebRTC calls. STUN lets browsers find their public address; a TURN server
+	// (e.g. the self-hosted coturn in docker-compose.yml) relays media when a
+	// direct connection is impossible (mobile data, strict NAT, firewalls).
 	RTC struct {
-		StunURLs     string `config:"stun_urls" env:"GOCHAT_STUN_URLS" default:"stun:stun.l.google.com:19302" usage:"STUN servers for video calls, comma-separated"`
-		TurnURLs     string `config:"turn_urls" env:"GOCHAT_TURN_URLS" usage:"TURN servers for video calls, comma-separated (e.g. turn:turn.example.com:3478)"`
-		TurnUsername string `config:"turn_username" env:"GOCHAT_TURN_USERNAME" usage:"TURN username"`
-		TurnPassword string `config:"turn_password" env:"GOCHAT_TURN_PASSWORD" usage:"TURN password"`
+		StunURLs     string `config:"stun_urls" env:"GOCHAT_STUN_URLS" usage:"STUN servers for calls, comma-separated (e.g. your coturn: stun:turn.example.com:3478). Empty: no STUN, calls only connect on the same network unless TURN is set"`
+		TurnURLs     string `config:"turn_urls" env:"GOCHAT_TURN_URLS" usage:"TURN servers for calls, comma-separated (e.g. turn:turn.example.com:3478?transport=udp)"`
+		TurnSecret   string `config:"turn_secret" env:"GOCHAT_TURN_SECRET" usage:"coturn static-auth-secret: GoChat hands each user short-lived TURN credentials (recommended)"`
+		TurnTTL      int    `config:"turn_ttl_hours" env:"GOCHAT_TURN_TTL_HOURS" default:"12" usage:"lifetime of generated TURN credentials, hours"`
+		TurnUsername string `config:"turn_username" env:"GOCHAT_TURN_USERNAME" usage:"fixed TURN username (only if turn_secret is not set)"`
+		TurnPassword string `config:"turn_password" env:"GOCHAT_TURN_PASSWORD" usage:"fixed TURN password (only if turn_secret is not set)"`
+		RelayOnly    bool   `config:"relay_only" env:"GOCHAT_RELAY_ONLY" usage:"send all call media through TURN, so users never see each other's IP address"`
 	} `config:"rtc"`
 
 	Log struct {

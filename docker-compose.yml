@@ -4,6 +4,8 @@
 #
 # chat1 always starts. chat2 and the bridge start only when the "chat2" profile
 # is on: COMPOSE_PROFILES=chat2 in .env (or: docker compose --profile chat2 up -d).
+# The self-hosted call server (coturn) starts with the "turn" profile:
+# COMPOSE_PROFILES=chat2,turn
 # chat1: http://localhost:8080   (change with CHAT1_PORT=...)
 # chat2: http://localhost:8082   (change with CHAT2_PORT=...)
 #
@@ -33,10 +35,12 @@ services:
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       GOCHAT_TRUST_PROXY: "${TRUST_PROXY:-false}"
       GOCHAT_ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
-      GOCHAT_STUN_URLS: "${STUN_URLS:-stun:stun.l.google.com:19302}"
+      GOCHAT_STUN_URLS: "${STUN_URLS:-}"
       GOCHAT_TURN_URLS: "${TURN_URLS:-}"
+      GOCHAT_TURN_SECRET: "${TURN_SECRET:-}"
       GOCHAT_TURN_USERNAME: "${TURN_USERNAME:-}"
       GOCHAT_TURN_PASSWORD: "${TURN_PASSWORD:-}"
+      GOCHAT_RELAY_ONLY: "${RELAY_ONLY:-false}"
     volumes:
       - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat1-data:/app/data
@@ -53,10 +57,12 @@ services:
       GOCHAT_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       GOCHAT_TRUST_PROXY: "${TRUST_PROXY:-false}"
       GOCHAT_ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
-      GOCHAT_STUN_URLS: "${STUN_URLS:-stun:stun.l.google.com:19302}"
+      GOCHAT_STUN_URLS: "${STUN_URLS:-}"
       GOCHAT_TURN_URLS: "${TURN_URLS:-}"
+      GOCHAT_TURN_SECRET: "${TURN_SECRET:-}"
       GOCHAT_TURN_USERNAME: "${TURN_USERNAME:-}"
       GOCHAT_TURN_PASSWORD: "${TURN_PASSWORD:-}"
+      GOCHAT_RELAY_ONLY: "${RELAY_ONLY:-false}"
     volumes:
       - "${HOST_SHARE_SRC:-/home/adam}:${HOST_SHARE_DST:-${HOST_SHARE_SRC:-/home/adam}}:ro"
       - chat2-data:/app/data
@@ -75,6 +81,47 @@ services:
       - chat1
       - chat2
     restart: unless-stopped
+
+  # Self-hosted STUN/TURN server for calls (coturn, free and open source).
+  # Starts only when COMPOSE_PROFILES includes "turn". Needs TURN_SECRET in .env
+  # (the same secret GoChat uses to hand out short-lived credentials).
+  # Uses the host network: TURN must be reachable on the server's public IP,
+  # and publishing a range of UDP ports through Docker is slow. Linux servers only.
+  # Open in the firewall: TURN_PORT (UDP+TCP) and TURN_MIN_PORT..TURN_MAX_PORT (UDP).
+  turn:
+    profiles: ["turn"]
+    image: coturn/coturn:4.6
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TURN_SECRET: "${TURN_SECRET:-}"
+      TURN_REALM: "${TURN_REALM:-gochat}"
+      TURN_PORT: "${TURN_PORT:-3478}"
+      TURN_MIN_PORT: "${TURN_MIN_PORT:-49160}"
+      TURN_MAX_PORT: "${TURN_MAX_PORT:-49200}"
+      TURN_EXTERNAL_IP: "${TURN_EXTERNAL_IP:-}"   # only behind 1:1 NAT (AWS, GCP, Oracle…): "public-ip/private-ip"
+      TURN_EXTRA_ARGS: "${TURN_EXTRA_ARGS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$TURN_SECRET" ] || { echo "turn: set TURN_SECRET in .env" >&2; exit 1; }
+        exec turnserver -n --log-file=stdout --no-cli --fingerprint \
+          --listening-port="$$TURN_PORT" --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT" \
+          --use-auth-secret --static-auth-secret="$$TURN_SECRET" --realm="$$TURN_REALM" \
+          $${TURN_EXTERNAL_IP:+--external-ip=$$TURN_EXTERNAL_IP} \
+          --no-tls --no-dtls --no-tcp-relay --no-multicast-peers \
+          --stale-nonce=600 --user-quota=12 --total-quota=1200 \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 \
+          --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=100.64.0.0-100.127.255.255 \
+          --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 \
+          --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 \
+          --denied-peer-ip=::1 \
+          --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
+          --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
+          $$TURN_EXTRA_ARGS
 
 volumes:
   chat1-data:
